@@ -1,0 +1,66 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "recognar"
+version = "0.0.1"
+description = "Persistent identity layer on top of YOLO for robots: same physical object, same ID, across time."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = [
+    "numpy>=1.26",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Heavy runtime extras are added by the work packages that need them (see planning/PLAN.md).
+detect = ["ultralytics>=8.3", "opencv-python-headless>=4.9"]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "mypy>=1.10",
+    "ruff>=0.5",
+    "types-PyYAML>=6.0",
+]
+
+[project.scripts]
+recognar = "recognar.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/recognar"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "PL", "NPY"]
+# N803/N806/N815: math notation (K, T_world_cam) is intentional.
+ignore = ["PLR0913", "PLR0917", "PLR2004", "N803", "N806", "N815"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004", "S101"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+packages = ["recognar"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["ultralytics.*", "cv2.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --import-mode=importlib"
+pythonpath = ["tests"]
+markers = [
+    "integration: end-to-end tests that may need models or video fixtures",
+    "gpu: tests that require a CUDA/MPS device",
+]

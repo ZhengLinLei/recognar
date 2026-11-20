@@ -1,0 +1,29 @@
+# A robot guards a server room. Exactly one enrolled person is authorised;
+# any other person identity triggers UNKNOWN_PRESENT.
+detector:
+  model: yolo11s.pt
+
+resolver:
+  accept_threshold: 0.65   # stricter: false accepts are worse than false alarms
+  reject_threshold: 0.45
+  reappear_after_s: 60
+
+gallery:
+  path: data/server_room.db
+  encrypt: true
+  retention_days: 30       # forget non-enrolled visitors after a month
+
+classes:
+  person:
+    mobility: dynamic
+    domain: person
+    modalities: [face, body]
+
+outputs:
+  - type: ros2
+    options:
+      topic: /recognar/identities
+  - type: jsonl
+    options:
+      path: data/server_room_events.jsonl
+    emit: [unknown_present, enrolled_match, lost]

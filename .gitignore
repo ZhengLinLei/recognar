@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Models, datasets and runtime data never go in git
+*.pt
+*.onnx
+*.engine
+weights/
+eval/datasets/*/
+!eval/datasets/*.py
+eval/reports/*
+!eval/reports/.gitkeep
+data/
+*.db
+*.sqlite
+
+.DS_Store
+.env

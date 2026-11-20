@@ -1,0 +1,26 @@
+# A ground robot with rtabmap odometry. Each physical traffic light / stop sign keeps
+# the same gid on every lap.
+detector:
+  model: yolo11n.pt
+
+spatial:
+  frame_id: map
+  depth_sources: [sensor, triangulation]
+  max_range_m: 40
+  map_path: data/street_landmarks.db
+
+classes:
+  traffic light:
+    mobility: static
+    radius_m: 2.0
+  stop sign:
+    mobility: static
+    radius_m: 2.0
+  fire hydrant:
+    mobility: static
+    radius_m: 1.0
+
+outputs:
+  - type: ros2
+    options:
+      topic: /recognar/landmarks

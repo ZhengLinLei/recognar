@@ -1,0 +1,35 @@
+# A drone patrols an area with GPS. Fires are semi-static: the same fire seen on a
+# later patrol keeps its gid; fires no longer visible move to NOT_SEEN then GONE.
+detector:
+  model: weights/fire_smoke_yolo.pt   # custom-trained model, not shipped
+
+spatial:
+  frame_id: enu
+  depth_sources: [triangulation, ground_plane]
+  max_range_m: 500
+  geo_origin:
+    latitude: 40.4168
+    longitude: -3.7038
+    altitude: 650
+
+classes:
+  fire:
+    mobility: semi_static
+    radius_m: 25
+    min_observations: 5
+    lifecycle:
+      not_seen_after_s: 30
+      gone_after_s: 1800
+  smoke:
+    mobility: semi_static
+    radius_m: 60
+    lifecycle:
+      not_seen_after_s: 60
+      gone_after_s: 1800
+
+outputs:
+  - type: mqtt
+    options:
+      host: localhost
+      topic: drone/fires
+    emit: [new_identity, reappeared, state_changed]

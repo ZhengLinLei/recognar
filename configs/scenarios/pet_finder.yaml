@@ -1,0 +1,27 @@
+# Find an enrolled pet ("Jack") among many dogs.
+detector:
+  model: yolo11s.pt
+
+resolver:
+  accept_threshold: 0.7    # same-breed dogs look alike: demand strong evidence
+  reject_threshold: 0.5
+  confirm_frames: 5
+
+gallery:
+  path: data/pets.db
+  max_prototypes_per_identity: 64
+
+classes:
+  dog:
+    mobility: dynamic
+    domain: pet
+    modalities: [pet_body, pet_face]
+  cat:
+    mobility: dynamic
+    domain: pet
+
+outputs:
+  - type: websocket
+    options:
+      port: 8765
+    emit: [enrolled_match, lost, reappeared]

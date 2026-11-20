@@ -1,0 +1,219 @@
+"""Configuration schema (YAML -> validated Pydantic models).
+
+One YAML file per deployment scenario. Each work package reads only its own section;
+adding a field to a section is fine, renaming or removing one needs the integrator.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated, Any, Self
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from recognar.core.types import Domain, Mobility, Modality
+
+Probability = Annotated[float, Field(ge=0.0, le=1.0)]
+PositiveFloat = Annotated[float, Field(gt=0.0)]
+PositiveInt = Annotated[int, Field(gt=0)]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class DepthSource(StrEnum):
+    SENSOR = "sensor"
+    """Aligned depth image (RGB-D or stereo)."""
+
+    TRIANGULATION = "triangulation"
+    """Triangulate a track from several views with known poses."""
+
+    GROUND_PLANE = "ground_plane"
+    """Assume the bottom of the bbox touches a flat ground plane."""
+
+
+class LifecycleConfig(_Strict):
+    """Semi-static landmark lifecycle timings."""
+
+    not_seen_after_s: PositiveFloat = 10.0
+    """In view but undetected for this long -> NOT_SEEN."""
+
+    gone_after_s: PositiveFloat = 300.0
+    """NOT_SEEN for this long -> GONE."""
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.gone_after_s < self.not_seen_after_s:
+            raise ValueError("gone_after_s must be >= not_seen_after_s")
+        return self
+
+
+class ClassPolicy(_Strict):
+    """How one detector class is turned into identities."""
+
+    mobility: Mobility
+    domain: Domain = Domain.OBJECT
+    radius_m: PositiveFloat = 1.0
+    """Static / semi-static: same class within this radius is the same landmark."""
+
+    min_observations: PositiveInt = 3
+    """Consistent observations required before a new identity is created."""
+
+    modalities: tuple[Modality, ...] = ()
+    """Dynamic: embedders to run. Empty = domain default."""
+
+    lifecycle: LifecycleConfig | None = None
+    """Semi-static only."""
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if self.lifecycle is not None and self.mobility is not Mobility.SEMI_STATIC:
+            raise ValueError("lifecycle is only valid for semi_static classes")
+        if self.modalities and self.mobility is not Mobility.DYNAMIC:
+            raise ValueError("modalities are only valid for dynamic classes")
+        return self
+
+    def effective_modalities(self) -> tuple[Modality, ...]:
+        if self.modalities:
+            return self.modalities
+        return DEFAULT_MODALITIES[self.domain]
+
+    def effective_lifecycle(self) -> LifecycleConfig | None:
+        if self.mobility is Mobility.SEMI_STATIC:
+            return self.lifecycle or LifecycleConfig()
+        return None
+
+
+DEFAULT_MODALITIES: dict[Domain, tuple[Modality, ...]] = {
+    Domain.PERSON: (Modality.FACE, Modality.BODY),
+    Domain.PET: (Modality.PET_BODY, Modality.PET_FACE),
+    Domain.OBJECT: (Modality.GENERIC,),
+}
+
+
+class DetectorConfig(_Strict):
+    model: str = "yolo11n.pt"
+    confidence: Probability = 0.25
+    iou: Probability = 0.7
+    tracker: str = "bytetrack.yaml"
+    device: str | None = None
+    """``"cpu"``, ``"cuda:0"``, ``"mps"``; None = auto."""
+
+    image_size: PositiveInt = 640
+
+
+class ResolverConfig(_Strict):
+    accept_threshold: Probability = 0.6
+    """Fused score at or above which a track is assigned an existing identity."""
+
+    reject_threshold: Probability = 0.4
+    """Fused score below which a track is considered a new identity."""
+
+    confirm_frames: PositiveInt = 3
+    """Frames of consistent evidence before confirming a new/matched identity."""
+
+    reverify_every_n_frames: PositiveInt = 30
+    lost_after_s: PositiveFloat = 2.0
+    reappear_after_s: PositiveFloat = 30.0
+    modality_weights: dict[Modality, PositiveFloat] = Field(
+        default_factory=lambda: {
+            Modality.FACE: 1.0,
+            Modality.BODY: 0.5,
+            Modality.PET_BODY: 1.0,
+            Modality.PET_FACE: 0.8,
+            Modality.GENERIC: 1.0,
+        }
+    )
+    body_half_life_s: PositiveFloat = 8 * 3600.0
+    """Clothing / body evidence weight halves every this many seconds since it was stored."""
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.reject_threshold > self.accept_threshold:
+            raise ValueError("reject_threshold must be <= accept_threshold")
+        return self
+
+
+class GalleryConfig(_Strict):
+    path: Path = Path("data/recognar.db")
+    max_prototypes_per_identity: PositiveInt = 32
+    min_quality: Probability = 0.5
+    encrypt: bool = False
+    key_env: str = "RECOGNAR_KEY"
+    """Environment variable holding the encryption key (never stored in config)."""
+
+    retention_days: PositiveInt | None = None
+    """Delete non-enrolled identities not seen for this many days. None = keep forever."""
+
+    store_images: bool = False
+    """Store thumbnail crops. Off by default: embeddings only (privacy)."""
+
+
+class GeoOrigin(_Strict):
+    latitude: Annotated[float, Field(ge=-90, le=90)]
+    longitude: Annotated[float, Field(ge=-180, le=180)]
+    altitude: float = 0.0
+
+
+class SpatialConfig(_Strict):
+    frame_id: str = "map"
+    depth_sources: tuple[DepthSource, ...] = (
+        DepthSource.SENSOR,
+        DepthSource.TRIANGULATION,
+        DepthSource.GROUND_PLANE,
+    )
+    """Tried in order until one yields a position."""
+
+    max_range_m: PositiveFloat = 30.0
+    camera_height_m: PositiveFloat | None = None
+    """Needed for GROUND_PLANE."""
+
+    geo_origin: GeoOrigin | None = None
+    """Origin of the local ENU frame when poses come from GPS."""
+
+    map_path: Path = Path("data/landmarks.db")
+
+
+class SinkConfig(_Strict):
+    type: str
+    """``"jsonl"``, ``"python"``, ``"mqtt"``, ``"websocket"``, ``"ros2"``."""
+
+    options: dict[str, Any] = Field(default_factory=dict)
+    emit: tuple[str, ...] = ()
+    """Event types to forward. Empty = all."""
+
+
+class RecognarConfig(_Strict):
+    detector: DetectorConfig = Field(default_factory=DetectorConfig)
+    resolver: ResolverConfig = Field(default_factory=ResolverConfig)
+    gallery: GalleryConfig = Field(default_factory=GalleryConfig)
+    spatial: SpatialConfig = Field(default_factory=SpatialConfig)
+    classes: dict[str, ClassPolicy] = Field(default_factory=dict)
+    """Policy per detector class name. Classes not listed use ``default_policy``."""
+
+    default_policy: ClassPolicy | None = None
+    """None = classes not listed in ``classes`` are ignored."""
+
+    outputs: tuple[SinkConfig, ...] = (SinkConfig(type="jsonl"),)
+
+    def policy_for(self, cls: str) -> ClassPolicy | None:
+        return self.classes.get(cls, self.default_policy)
+
+    @property
+    def needs_pose(self) -> bool:
+        policies = [*self.classes.values()]
+        if self.default_policy is not None:
+            policies.append(self.default_policy)
+        return any(p.mobility is not Mobility.DYNAMIC for p in policies)
+
+
+def load_config(path: str | Path) -> RecognarConfig:
+    """Load and validate a YAML config file."""
+    with Path(path).open("r", encoding="utf-8") as fh:
+        raw = yaml.safe_load(fh) or {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: top-level YAML must be a mapping")
+    return RecognarConfig.model_validate(raw)

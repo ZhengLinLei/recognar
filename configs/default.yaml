@@ -1,0 +1,30 @@
+# Default Recognar configuration. Every field is optional; see src/recognar/core/config.py.
+detector:
+  model: yolo11n.pt
+  confidence: 0.25
+  tracker: bytetrack.yaml
+
+resolver:
+  accept_threshold: 0.6
+  reject_threshold: 0.4
+  confirm_frames: 3
+
+gallery:
+  path: data/recognar.db
+  store_images: false
+
+classes:
+  person:
+    mobility: dynamic
+    domain: person
+  dog:
+    mobility: dynamic
+    domain: pet
+  cat:
+    mobility: dynamic
+    domain: pet
+
+outputs:
+  - type: jsonl
+    options:
+      path: data/events.jsonl

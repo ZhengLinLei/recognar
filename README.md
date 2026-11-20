@@ -1,0 +1,40 @@
+# Recognar
+
+**Persistent identities on top of YOLO, for robots.**
+
+YOLO says *"there is a dog"*. Its tracker says *"it is track 7"* — until the dog leaves the
+frame. Recognar says *"it is Jack, last seen yesterday in corridor B"*.
+
+Recognar sits between the detector and your robot software and gives every physical
+object a **global id (`gid`)** that survives occlusions, long absences and restarts:
+
+- **Static objects** (traffic lights, doors, racks) are identified by their **position in the
+  world**, using the robot's pose (wheel odometry, rtabmap, GPS).
+- **Semi-static objects** (fires, parked cars) also have a **lifecycle**: active, not seen, gone.
+- **Dynamic objects** (people, pets) are identified by **appearance re-identification**
+  against a persistent gallery: face + clothing for people, body + face for pets.
+
+Your software receives events such as `new_identity`, `reappeared`, `enrolled_match` or
+`unknown_present` and decides how to react.
+
+## Example scenarios
+
+| Scenario | Config |
+|---|---|
+| Robot guarding a server room: one authorised person, alert on anyone else | `configs/scenarios/server_room_guard.yaml` |
+| Drone patrolling for fires: recognise already-known fires on the next pass | `configs/scenarios/fire_patrol_drone.yaml` |
+| Find a specific pet among many dogs | `configs/scenarios/pet_finder.yaml` |
+| Same traffic light, same id, every lap | `configs/scenarios/street_landmarks.yaml` |
+
+## Status
+
+Early development. Stage E0 (contracts and tooling) is in place; see
+`docs/ARCHITECTURE.md`.
+
+## Development
+
+```bash
+make install
+make check
+.venv/bin/recognar config-check configs/scenarios/server_room_guard.yaml
+```
