@@ -25,3 +25,7 @@ data/
 
 .DS_Store
 .env
+
+# Downloaded test media (see tests/fixtures/README.md)
+tests/fixtures/*.avi
+tests/fixtures/*.mp4

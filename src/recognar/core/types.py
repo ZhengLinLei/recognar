@@ -304,6 +304,19 @@ class IdentityEvent:
     timestamp: float
 
 
+@dataclass(frozen=True, slots=True)
+class ResolverResult:
+    """What an ``IdentityResolver`` returns for one frame."""
+
+    observations: list[IdentityObservation] = field(default_factory=list)
+    """One per detection that was resolved to an identity (visible this frame)."""
+
+    events: list[IdentityEvent] = field(default_factory=list)
+    """Events only the resolver can know about, e.g. ``STATE_CHANGED`` of a landmark that
+    is *not* visible. Visibility events (new, updated, lost...) are derived by the
+    pipeline from ``observations`` and must not be emitted here."""
+
+
 # --- Records returned by stores -------------------------------------------------------
 
 

@@ -17,7 +17,8 @@ dependencies = [
 
 [project.optional-dependencies]
 # Heavy runtime extras are added by the work packages that need them (see planning/PLAN.md).
-detect = ["ultralytics>=8.3", "opencv-python-headless>=4.9"]
+video = ["opencv-python-headless>=4.9"]
+detect = ["recognar[video]", "ultralytics>=8.3"]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
@@ -53,8 +54,14 @@ packages = ["recognar"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["ultralytics.*", "cv2.*"]
+module = ["cv2.*"]
 ignore_missing_imports = true
+
+# Ultralytics is optional and its annotations are loose: treat it as untyped (Any).
+[[tool.mypy.overrides]]
+module = ["ultralytics", "ultralytics.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

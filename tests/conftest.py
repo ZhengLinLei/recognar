@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -34,3 +35,22 @@ def person_detection() -> Detection:
 @pytest.fixture
 def repo_root() -> Path:
     return REPO_ROOT
+
+
+def write_synthetic_video(path: Path, n_frames: int = 10, fps: float = 10.0) -> Path:
+    """Small MJPG video: a white square moving left to right on black."""
+    width, height = 64, 48
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (width, height))
+    assert writer.isOpened(), "OpenCV cannot write MJPG video"
+    for i in range(n_frames):
+        img = np.zeros((height, width, 3), dtype=np.uint8)
+        x = 2 + i * 4
+        img[10:30, x : x + 16] = 255
+        writer.write(img)
+    writer.release()
+    return path
+
+
+@pytest.fixture
+def synthetic_video(tmp_path: Path) -> Path:
+    return write_synthetic_video(tmp_path / "clip.avi")

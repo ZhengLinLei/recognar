@@ -28,13 +28,16 @@ Your software receives events such as `new_identity`, `reappeared`, `enrolled_ma
 
 ## Status
 
-Early development. Stage E0 (contracts and tooling) is in place; see
-`docs/ARCHITECTURE.md`.
+Early development. E0 (contracts, tooling) and E1 (end-to-end pipeline: video -> YOLO +
+tracker -> events -> JSONL) are in place. Ids are still short-term tracker ids; persistent
+re-identification arrives with E2/E3. See `docs/ARCHITECTURE.md`.
 
 ## Development
 
 ```bash
-make install
+make install                      # dev tools + OpenCV
+.venv/bin/pip install -e '.[detect]'   # ultralytics YOLO, for `recognar run`
 make check
+.venv/bin/recognar run --source video.mp4 --config configs/default.yaml --output -
 .venv/bin/recognar config-check configs/scenarios/server_room_guard.yaml
 ```

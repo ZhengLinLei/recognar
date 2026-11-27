@@ -7,7 +7,7 @@ venv:
 
 install: venv
 	$(PY) -m pip install -U pip
-	$(PY) -m pip install -e ".[dev]"
+	$(PY) -m pip install -e ".[dev,video]"
 
 lint:
 	$(PY) -m ruff check src tests

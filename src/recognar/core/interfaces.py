@@ -23,6 +23,7 @@ from recognar.core.types import (
     LandmarkState,
     Modality,
     Pose,
+    ResolverResult,
 )
 
 
@@ -174,6 +175,25 @@ class LandmarkMap(Protocol):
         ...
 
     def delete(self, gid: str) -> None: ...
+
+
+@runtime_checkable
+class IdentityResolver(Protocol):
+    """Turns tracked detections into persistent identities (the core of Recognar).
+
+    The pipeline only passes detections whose class has a ``ClassPolicy``.
+    """
+
+    def resolve(
+        self,
+        frame: Frame,
+        pose: Pose | None,
+        detections: Sequence[Detection],
+    ) -> ResolverResult: ...
+
+    def reset(self) -> None:
+        """Forget short-term (per-track) state. Persistent stores are untouched."""
+        ...
 
 
 @runtime_checkable

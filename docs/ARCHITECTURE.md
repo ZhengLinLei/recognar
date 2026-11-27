@@ -21,7 +21,13 @@
    - **dynamic** → run the `Embedder`s for the class's modalities, query the `Gallery`, fuse
      the scores (face is long-term evidence, body/clothes decays over hours), apply open-set
      thresholds, and solve a per-frame assignment so two tracks never share a gid.
-4. The resolver emits `IdentityEvent`s, delivered by each configured `OutputSink`.
+4. The resolver returns `IdentityObservation`s; `core/events.py` (`EventEmitter`) turns them
+   into visibility `IdentityEvent`s (new, updated, reappeared, lost, enrolled/unknown), adds
+   any resolver-only events (e.g. `state_changed`), and `core/pipeline.py` delivers them to
+   each configured `OutputSink` (`outputs/registry.py`).
+
+Until E3 lands, `resolver/passthrough.py` (`TrackIdResolver`) is used: gid =
+`trk-<camera>-<track_id>`, i.e. plain YOLO tracking with no persistence.
 
 Identity decisions are made per *track*, not per frame: once a track is confirmed as a gid,
 it keeps it and is re-verified every `reverify_every_n_frames` frames. Embeddings are only
@@ -39,6 +45,7 @@ All shared types live in `src/recognar/core/types.py`; module interfaces (Python
 | `PoseSource` | odometry, rtabmap, GPS (ENU) |
 | `Detector` | YOLO + ByteTrack/BoT-SORT |
 | `Embedder` | one appearance modality (face, body, pet body, pet face, generic) |
+| `IdentityResolver` | detections (+ pose) -> `ResolverResult` (observations + resolver-only events) |
 | `Gallery` | persistent dynamic identities + prototypes, enrolment, erasure |
 | `LandmarkMap` | persistent static identities in world coordinates, re-anchoring |
 | `OutputSink` | JSONL, Python callbacks, MQTT, WebSocket, ROS 2 |
@@ -65,10 +72,10 @@ All shared types live in `src/recognar/core/types.py`; module interfaces (Python
 | Path | Owner |
 |---|---|
 | `src/recognar/core/` | integrator (E0) |
-| `src/recognar/sources/video.py`, `camera.py`, `rosbag.py` | E1 |
+| `src/recognar/sources/video.py` (files + cameras), `rosbag.py` | E1 |
 | `src/recognar/sources/pose_*.py`, `src/recognar/spatial/` | WP-B |
 | `src/recognar/detect/`, `src/recognar/cli.py` | E1 |
-| `src/recognar/outputs/jsonl.py` | E1 |
+| `src/recognar/outputs/jsonl.py`, `outputs/registry.py`, `resolver/passthrough.py` | E1 |
 | `src/recognar/outputs/` (others), `ros2/` | WP-F |
 | `src/recognar/gallery/`, `src/recognar/privacy/` | WP-A |
 | `src/recognar/embed/face.py`, `person_body.py`, `quality.py` | WP-C |

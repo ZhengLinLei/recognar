@@ -267,7 +267,7 @@ Cada uno: config YAML + script en `examples/` + test de integración + vídeo/ro
 ## 7. Cómo se reparte entre subagentes
 
 - **Idioma**: código, comentarios, documentación y commits en **inglés**. Solo `planning/` (coordinación) en español; los briefs a subagentes pueden ir en español pero piden entregables en inglés.
-- **Estado**: E0 completada (contratos en `core/`, fakes en `tests/fakes.py`, `make check` en verde).
+- **Estado**: E0 y E1 completadas. E1 añadió el contrato `IdentityResolver`/`ResolverResult`, `EventEmitter` (`core/events.py`, reutilizable en E3), `Pipeline`, `TrackIdResolver` provisional, `YoloDetector`, `VideoFileSource`/`CameraSource`, sink JSONL + registro de sinks (WP-F registra los suyos con `register_sink`) y `recognar run`.
 
 - **Integrador (sesión principal)**: hace E0 y E3, revisa y fusiona cada WP, es el único que toca `core/types.py` e `interfaces.py`.
 - **Un subagente por WP**, cada uno en su propio git worktree/rama (`wp/a-gallery`, `wp/b-spatial`, …), dueño exclusivo de sus carpetas.
