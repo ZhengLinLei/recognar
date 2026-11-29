@@ -29,3 +29,6 @@ data/
 # Downloaded test media (see tests/fixtures/README.md)
 tests/fixtures/*.avi
 tests/fixtures/*.mp4
+
+# Agent worktrees
+.claude/worktrees/

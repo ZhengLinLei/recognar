@@ -1,0 +1,14 @@
+# Default parameters of the recognar node (overridden by launch arguments).
+recognar:
+  ros__parameters:
+    config: ""                  # path to a Recognar YAML config (required)
+    camera_id: cam0
+    image_topic: image
+    camera_info_topic: camera_info   # "" to disable intrinsics
+    pose_mode: none             # none | odom | tf | gps
+    odom_topic: odom
+    navsat_topic: fix
+    world_frame: map            # frame of world positions (tf mode: tf parent frame)
+    camera_frame: ""            # optical frame; "" = image header frame_id
+    pose_max_dt_s: 0.2          # max time gap between an image and its pose
+    use_config_outputs: false   # also build the sinks in the config's `outputs`

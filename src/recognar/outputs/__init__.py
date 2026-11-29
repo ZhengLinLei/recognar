@@ -1,1 +1,1 @@
-"""Output sinks (Python API, JSONL, MQTT, WebSocket). Owner: E1 / WP-F."""
+"""Output sinks (JSONL, Python API, MQTT, WebSocket, ROS 2); see docs/modules/outputs.md."""

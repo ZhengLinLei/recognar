@@ -7,6 +7,7 @@ its ``emit`` list is non-empty.
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -66,4 +67,20 @@ def build_sinks(configs: Sequence[SinkConfig]) -> list[OutputSink]:
     return [build_sink(c) for c in configs]
 
 
+def lazy_factory(module: str, attr: str) -> SinkFactory:
+    """A factory that imports ``module.attr`` only when a sink is built, so registering
+    a sink never imports its (optional) library."""
+
+    def factory(**options: Any) -> OutputSink:
+        target: SinkFactory = getattr(importlib.import_module(module), attr)
+        return target(**options)
+
+    factory.__qualname__ = factory.__name__ = f"lazy_{attr}"
+    return factory
+
+
 register_sink("jsonl", JsonlSink)
+register_sink("python", lazy_factory("recognar.outputs.python_api", "make_python_sink"))
+register_sink("mqtt", lazy_factory("recognar.outputs.mqtt", "MqttSink"))
+register_sink("websocket", lazy_factory("recognar.outputs.websocket", "WebSocketSink"))
+register_sink("ros2", lazy_factory("recognar.outputs.ros2", "Ros2Sink"))

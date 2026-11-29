@@ -19,6 +19,14 @@ dependencies = [
 # Heavy runtime extras are added by the work packages that need them (see planning/PLAN.md).
 video = ["opencv-python-headless>=4.9"]
 detect = ["recognar[video]", "ultralytics>=8.3"]
+gallery = ["cryptography>=42"]
+person = ["recognar[video]", "onnxruntime>=1.18", "onnx>=1.16"]
+pet = ["recognar[video]", "onnxruntime>=1.17", "onnx>=1.16", "torch>=2.2", "timm>=1.0", "safetensors>=0.4"]
+generic = ["recognar[video]", "torch>=2.2", "timm>=1.0", "onnx>=1.16", "onnxruntime>=1.18"]
+mqtt = ["paho-mqtt>=2.0"]
+websocket = ["websockets>=13.0"]
+# ROS 2 (rclpy, cv_bridge, recognar_msgs) is not on PyPI: see ros2/README.md.
+eval = ["recognar[video]", "scipy>=1.11"]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
@@ -54,14 +62,24 @@ packages = ["recognar"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["cv2.*"]
+module = ["cv2.*", "scipy", "scipy.*", "cryptography", "cryptography.*"]
 ignore_missing_imports = true
 
-# Ultralytics is optional and its annotations are loose: treat it as untyped (Any).
+# Optional heavy / loosely typed libraries, imported lazily: treat them as untyped (Any) so
+# type checking is identical whether or not they are installed.
 [[tool.mypy.overrides]]
-module = ["ultralytics", "ultralytics.*"]
+module = [
+    "ultralytics", "ultralytics.*",
+    "torch", "torch.*", "timm", "timm.*", "open_clip", "open_clip.*",
+    "onnx", "onnx.*", "onnxruntime", "onnxruntime.*", "safetensors", "safetensors.*",
+]
 ignore_missing_imports = true
 follow_imports = "skip"
+
+# ROS 2 packages only exist in a sourced ROS 2 environment (see ros2/README.md).
+[[tool.mypy.overrides]]
+module = ["rclpy", "rclpy.*", "recognar_msgs", "recognar_msgs.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
