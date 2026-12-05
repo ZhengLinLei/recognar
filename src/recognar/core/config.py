@@ -130,6 +130,28 @@ class ResolverConfig(_Strict):
     body_half_life_s: PositiveFloat = 8 * 3600.0
     """Clothing / body evidence weight halves every this many seconds since it was stored."""
 
+    persistent: bool = True
+    """Use the persistent resolver (gallery + landmark map). False = plain tracker ids."""
+
+    max_pending_frames: PositiveInt = 15
+    """An undecided track (score between the thresholds, or no usable embedding) becomes a
+    new identity after this many frames."""
+
+    reverify_failures: PositiveInt = 2
+    """Consecutive failed re-verifications (own gid scoring below ``reject_threshold``)
+    after which a confirmed track is re-identified from scratch (tracker id switch)."""
+
+    track_ttl_s: PositiveFloat = 5.0
+    """Short-term state of a track not seen for this long is dropped."""
+
+    query_k: PositiveInt = 5
+    """Candidates retrieved from the gallery per embedding."""
+
+    max_overlap: Probability = 0.3
+    """Appearance of a detection is ignored (no vote, no gallery sample) in frames where
+    more than this fraction of its box is covered by another detection: its crop shows
+    someone else too."""
+
     @model_validator(mode="after")
     def _ordered(self) -> Self:
         if self.reject_threshold > self.accept_threshold:
@@ -177,6 +199,16 @@ class SpatialConfig(_Strict):
     map_path: Path = Path("data/landmarks.db")
 
 
+class EmbedderConfig(_Strict):
+    """One appearance embedder. Built by ``recognar.resolver.builder.build_embedders``."""
+
+    kind: str
+    """Built-in kind (``generic_hist``, ``face_onnx``, ``body_onnx``, ``pet_onnx``,
+    ``pet_timm``) or ``"package.module:callable"`` taking ``**options``."""
+
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
 class SinkConfig(_Strict):
     type: str
     """``"jsonl"``, ``"python"``, ``"mqtt"``, ``"websocket"``, ``"ros2"``."""
@@ -196,6 +228,10 @@ class RecognarConfig(_Strict):
 
     default_policy: ClassPolicy | None = None
     """None = classes not listed in ``classes`` are ignored."""
+
+    embedders: tuple[EmbedderConfig, ...] = ()
+    """Appearance embedders for dynamic classes. Empty = dynamic identities cannot be
+    re-identified (each track becomes a new identity)."""
 
     outputs: tuple[SinkConfig, ...] = (SinkConfig(type="jsonl"),)
 

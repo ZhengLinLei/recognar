@@ -41,7 +41,7 @@ def build_detector(cfg: RecognarConfig) -> Detector:
 def _cmd_run(args: argparse.Namespace) -> int:
     from recognar.core.pipeline import Pipeline  # noqa: PLC0415
     from recognar.outputs.registry import build_sinks  # noqa: PLC0415
-    from recognar.resolver.passthrough import TrackIdResolver  # noqa: PLC0415
+    from recognar.resolver.builder import build_resolver  # noqa: PLC0415
     from recognar.sources.video import open_source  # noqa: PLC0415
 
     cfg = _load(args.config)
@@ -60,12 +60,20 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 1
     try:
         sinks = build_sinks(sink_cfgs)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, ImportError) as exc:
         source.close()
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    try:
+        resolver = build_resolver(cfg)
+    except (OSError, ValueError, ImportError) as exc:
+        source.close()
+        for sink in sinks:
+            sink.close()
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
-    pipeline = Pipeline(cfg, build_detector(cfg), TrackIdResolver(cfg), sinks)
+    pipeline = Pipeline(cfg, build_detector(cfg), resolver, sinks)
     try:
         stats = pipeline.run(source)
     except KeyboardInterrupt:

@@ -190,6 +190,9 @@ class Detection:
     """Short-term id from the tracker; only valid within one continuous sequence."""
 
     mask: npt.NDArray[np.bool_] | None = None
+    """Instance mask, ``(H, W)`` boolean at frame resolution (consumers may also accept
+    any resolution that resizes to the frame)."""
+
     keypoints: FloatArray | None = None
     """``(K, 3)`` array of (x, y, visibility) if the model is a pose model."""
 

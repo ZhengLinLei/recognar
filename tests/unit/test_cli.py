@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -38,25 +39,30 @@ def test_run_writes_events(
         return _SquareDetector()
 
     monkeypatch.setattr(cli, "build_detector", fake_build)
-    out = tmp_path / "events.jsonl"
-    code = cli.main(
-        [
-            "run",
-            "--source",
-            str(synthetic_video),
-            "--config",
-            str(repo_root / "configs/default.yaml"),
-            "--output",
-            str(out),
-        ]
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        f"gallery: {{path: {tmp_path / 'gallery.db'}}}\n"
+        "classes:\n  person: {mobility: dynamic, domain: person}\n"
     )
-    assert code == 0
-    events = [json.loads(line) for line in out.read_text().splitlines()]
+    out = tmp_path / "events.jsonl"
+
+    def run() -> list[dict[str, Any]]:
+        code = cli.main(
+            ["run", "--source", str(synthetic_video), "--config", str(config), "--output", str(out)]
+        )
+        assert code == 0
+        return [json.loads(line) for line in out.read_text().splitlines()]
+
+    events = run()
     kinds = [e["type"] for e in events]
-    assert kinds[0] == "new_identity"
+    # No embedders configured: the track becomes a new persistent identity once confirmed
+    # (confirm_frames=3), so frames 3..10 are observed.
+    assert kinds[:2] == ["new_identity", "unknown_present"]
     assert kinds[-1] == "lost"
-    assert kinds.count("updated") == 9
-    assert {e["observation"]["gid"] for e in events} == {"trk-cam0-1"}
+    assert kinds.count("updated") == 7
+    (gid,) = {e["observation"]["gid"] for e in events}
+    assert gid.startswith("per-")
+    assert (tmp_path / "gallery.db").is_file()
     assert "10 frames" in capsys.readouterr().err
 
 

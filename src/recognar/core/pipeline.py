@@ -85,8 +85,26 @@ class Pipeline:
         self.stats.frames += 1
         self.stats.detections += len(detections)
         self.stats.observations += len(result.observations)
-        self._publish(events)
+        self.publish(events)
         return events
+
+    def finish(self, timestamp: float | None = None) -> list[IdentityEvent]:
+        """End of a stream: report every still-visible identity as LOST (published and
+        returned). ``timestamp`` defaults to the last processed frame's."""
+        t = self._last_timestamp if timestamp is None else timestamp
+        if t is None:
+            return []
+        events = self.emitter.finish(t)
+        self.publish(events)
+        return events
+
+    def reset(self) -> None:
+        """Start a new stream: forget detector tracks, resolver short-term state and
+        visibility, and allow timestamps to restart. Persistent stores are untouched."""
+        self.detector.reset()
+        self.resolver.reset()
+        self.emitter.reset()
+        self._last_timestamp = None
 
     def run(
         self,
@@ -100,21 +118,24 @@ class Pipeline:
                 events = self.step(frame)
                 if on_events and events:
                     on_events(events)
-            if self._last_timestamp is not None:
-                final = self.emitter.finish(self._last_timestamp)
-                self._publish(final)
-                if on_events and final:
-                    on_events(final)
+            final = self.finish()
+            if on_events and final:
+                on_events(final)
         finally:
             self.stats.elapsed_s += time.perf_counter() - start
             source.close()
         return self.stats
 
     def close(self) -> None:
+        """Close every sink, and the resolver if it holds resources (databases)."""
         for sink in self.sinks:
             sink.close()
+        close = getattr(self.resolver, "close", None)
+        if callable(close):
+            close()
 
-    def _publish(self, events: list[IdentityEvent]) -> None:
+    def publish(self, events: list[IdentityEvent]) -> None:
+        """Count and deliver events to every sink."""
         if not events:
             return
         for ev in events:

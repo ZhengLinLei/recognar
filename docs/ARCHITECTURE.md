@@ -26,8 +26,13 @@
    any resolver-only events (e.g. `state_changed`), and `core/pipeline.py` delivers them to
    each configured `OutputSink` (`outputs/registry.py`).
 
-Until E3 lands, `resolver/passthrough.py` (`TrackIdResolver`) is used: gid =
-`trk-<camera>-<track_id>`, i.e. plain YOLO tracking with no persistence.
+The default resolver is `resolver/identity_resolver.py` (`PersistentResolver`, built from
+the config by `resolver/builder.py`); see `docs/modules/resolver.md`. With
+`resolver.persistent: false` the pipeline falls back to `TrackIdResolver` (gid =
+`trk-<camera>-<track_id>`, plain tracker ids with no persistence).
+
+Module documentation: `docs/modules/` (resolver, gallery, spatial, person, pet, generic,
+outputs, evaluation).
 
 Identity decisions are made per *track*, not per frame: once a track is confirmed as a gid,
 it keeps it and is re-verified every `reverify_every_n_frames` frames. Embeddings are only

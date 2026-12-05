@@ -33,7 +33,8 @@ SCRIPT = {0.0: [_det(1)], 0.1: [_det(1)], 0.2: [_det(1), _det(2)], 0.3: [], 0.4:
 def _config(**kw: object) -> RecognarConfig:
     return RecognarConfig(
         classes={"person": ClassPolicy(mobility=Mobility.DYNAMIC, domain=Domain.PERSON)},
-        resolver=ResolverConfig(lost_after_s=0.15, reappear_after_s=1.0),
+        # These tests cover the facade, not re-identification: use plain tracker ids.
+        resolver=ResolverConfig(lost_after_s=0.15, reappear_after_s=1.0, persistent=False),
         **kw,  # type: ignore[arg-type]
     )
 
@@ -102,6 +103,7 @@ def test_from_yaml_builds_configured_sinks(tmp_path: Path) -> None:
         yaml.safe_dump(
             {
                 "classes": {"person": {"mobility": "dynamic", "domain": "person"}},
+                "resolver": {"persistent": False},
                 "outputs": [
                     {"type": "jsonl", "options": {"path": str(out)}},
                     {"type": "python", "options": {"maxsize": 2}},

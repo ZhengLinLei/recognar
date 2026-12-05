@@ -31,6 +31,7 @@ def test_yolo_run_produces_person_identities(tmp_path: Path) -> None:
     config = tmp_path / "config.yaml"
     config.write_text(
         f"detector: {{model: {WEIGHTS}, device: cpu}}\n"
+        f"gallery: {{path: {tmp_path / 'gallery.db'}}}\n"
         "classes:\n  person: {mobility: dynamic, domain: person}\n"
     )
     out = tmp_path / "events.jsonl"
@@ -52,4 +53,4 @@ def test_yolo_run_produces_person_identities(tmp_path: Path) -> None:
     kinds = {e["type"] for e in events}
     assert "new_identity" in kinds and "lost" in kinds
     assert all(e["observation"]["cls"] == "person" for e in events)
-    assert all(e["observation"]["gid"].startswith("trk-cam0-") for e in events)
+    assert all(e["observation"]["gid"].startswith("per-") for e in events)

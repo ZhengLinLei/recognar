@@ -10,6 +10,7 @@ from collections.abc import Iterator, Sequence
 from typing import Protocol, runtime_checkable
 
 from recognar.core.types import (
+    CameraIntrinsics,
     Detection,
     Domain,
     Embedding,
@@ -158,14 +159,26 @@ class LandmarkMap(Protocol):
         gid: str | None = None,
         covariance: FloatArray | None = None,
         anchor: str | None = None,
+        *,
+        anchor_pose: Pose | FloatArray | None = None,
     ) -> str:
-        """Fuse an observation into landmark ``gid`` or create a new one; returns gid."""
+        """Fuse an observation into landmark ``gid`` or create a new one; returns gid.
+
+        ``anchor_pose`` is the current pose (``T_world_anchor``) of pose-graph node
+        ``anchor``; it lets ``reanchor`` move the landmark after a loop closure."""
         ...
 
     def get(self, gid: str) -> Landmark | None: ...
 
-    def in_view(self, pose: Pose, max_range_m: float) -> list[Landmark]:
-        """Landmarks that should be visible from ``pose`` (used for NOT_SEEN detection)."""
+    def in_view(
+        self,
+        pose: Pose,
+        max_range_m: float,
+        *,
+        intrinsics: CameraIntrinsics | None = None,
+    ) -> list[Landmark]:
+        """Landmarks that should be visible from ``pose`` (used for NOT_SEEN detection);
+        with ``intrinsics``, restricted to the camera's field of view."""
         ...
 
     def set_state(self, gid: str, state: LandmarkState, timestamp: float) -> None: ...

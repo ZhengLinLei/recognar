@@ -43,10 +43,11 @@ def default_detector(config: RecognarConfig) -> Detector:
 
 
 def default_resolver(config: RecognarConfig) -> IdentityResolver:
-    """Current default resolver. Stage E1: track-id passthrough (not persistent)."""
-    from recognar.resolver.passthrough import TrackIdResolver  # noqa: PLC0415
+    """Resolver described by the config: persistent (gallery, landmark map, embedders from
+    ``config.embedders``) unless ``resolver.persistent`` is false."""
+    from recognar.resolver.builder import build_resolver  # noqa: PLC0415
 
-    return TrackIdResolver(config)
+    return build_resolver(config)
 
 
 class Recognar:
@@ -89,7 +90,6 @@ class Recognar:
             for sink in configured:
                 sink.close()
             raise
-        self._last_timestamp: float | None = None
         self._closed = False
 
     @classmethod
@@ -153,22 +153,11 @@ class Recognar:
 
     def process(self, frame: Frame) -> list[IdentityEvent]:
         """Process one frame; events are delivered to every sink and returned."""
-        events = self.pipeline.step(frame)
-        self._last_timestamp = frame.timestamp
-        return events
+        return self.pipeline.step(frame)
 
     def finish(self, timestamp: float | None = None) -> list[IdentityEvent]:
         """End of a ``process`` stream: report every visible identity as LOST."""
-        t = self._last_timestamp if timestamp is None else timestamp
-        if t is None:
-            return []
-        events = self.pipeline.emitter.finish(t)
-        if events:
-            for ev in events:
-                self.stats.events[ev.type] = self.stats.events.get(ev.type, 0) + 1
-            for sink in self.pipeline.sinks:
-                sink.publish(events)
-        return events
+        return self.pipeline.finish(timestamp)
 
     def run(
         self,
@@ -188,9 +177,7 @@ class Recognar:
 
     def reset(self) -> None:
         """Forget short-term state (detector tracks, resolver tracks, visibility)."""
-        self.pipeline.detector.reset()
-        self.pipeline.resolver.reset()
-        self.pipeline.emitter.reset()
+        self.pipeline.reset()
 
     def close(self) -> None:
         if self._closed:

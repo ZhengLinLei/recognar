@@ -28,9 +28,12 @@ Your software receives events such as `new_identity`, `reappeared`, `enrolled_ma
 
 ## Status
 
-Early development. E0 (contracts, tooling) and E1 (end-to-end pipeline: video -> YOLO +
-tracker -> events -> JSONL) are in place. Ids are still short-term tracker ids; persistent
-re-identification arrives with E2/E3. See `docs/ARCHITECTURE.md`.
+E0–E3 are done: contracts, the end-to-end pipeline, every module (gallery, spatial map,
+person / pet / generic embedders, outputs incl. MQTT, WebSocket and ROS 2, evaluation) and
+the persistent identity resolver. On the synthetic long-term benchmark, identities are
+recovered after absences and restarts with no false merges when appearance is reliable
+(see `docs/modules/resolver.md`). Model weights are not shipped: real-world accuracy with
+face / body / pet models is still to be measured. ROS 2 code has not been run on ROS yet.
 
 ## Development
 

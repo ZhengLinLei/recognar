@@ -11,6 +11,15 @@ gallery:
   path: data/pets.db
   max_prototypes_per_identity: 64
 
+# DINOv2 ViT-S/14 (Apache-2.0) weights are not shipped; see docs/modules/pet.md.
+embedders:
+  - kind: pet_timm
+    options:
+      arch: vit_small_patch14_dinov2.lvd142m
+      weights_path: weights/dinov2_vits14.safetensors
+      settings:
+        model_name: dinov2_vits14@224-lb-1
+
 classes:
   dog:
     mobility: dynamic

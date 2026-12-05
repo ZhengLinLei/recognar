@@ -12,6 +12,7 @@ import numpy as np
 
 from recognar.core.ids import new_gid, new_landmark_gid
 from recognar.core.types import (
+    CameraIntrinsics,
     Detection,
     Domain,
     Embedding,
@@ -194,6 +195,8 @@ class InMemoryLandmarkMap:
         gid: str | None = None,
         covariance: FloatArray | None = None,
         anchor: str | None = None,
+        *,
+        anchor_pose: Pose | FloatArray | None = None,
     ) -> str:
         if gid is None or gid not in self._lms:
             gid = gid or new_landmark_gid()
@@ -227,7 +230,9 @@ class InMemoryLandmarkMap:
     def get(self, gid: str) -> Landmark | None:
         return self._lms.get(gid)
 
-    def in_view(self, pose: Pose, max_range_m: float) -> list[Landmark]:
+    def in_view(
+        self, pose: Pose, max_range_m: float, *, intrinsics: CameraIntrinsics | None = None
+    ) -> list[Landmark]:
         cam = pose.translation
         return [lm for lm in self._lms.values() if np.linalg.norm(lm.position - cam) <= max_range_m]
 
