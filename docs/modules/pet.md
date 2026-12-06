@@ -124,6 +124,32 @@ deployment path is ONNX → TensorRT FP16, where ViT-S at 224 is expected to tak
   deployment unless BVRA grants a licence. The backends accept it unchanged, so a timm Swin
   or its ONNX export can be dropped in.
 
+## Measured results
+
+DINOv2 ViT-S/14 (`vit_small_patch14_dinov2.lvd142m`, timm, no fine-tuning, CPU) on
+DogFaceNet 224 (8,363 aligned dog-face images of 1,393 dogs, CC BY 4.0), leave-one-out,
+measured 2026-12-09:
+
+| Metric | Value |
+|---|---|
+| rank-1 / rank-5 / mAP | 0.879 / 0.952 / 0.697 |
+| Latency (CPU, batch) | 26 ms / image |
+| Genuine cosine p5 / median | 0.50 / 0.73 |
+| Impostor cosine median / p99 / p99.9 / p99.99 | 0.20 / 0.61 / 0.72 / 0.79 |
+| Accept for FAR 1 % (one pair) | 0.61 (FRR 19 %) |
+| Accept for FAR 0.1 % (one pair) | 0.72 (FRR 47 %) |
+
+`pet_finder.yaml` (0.7 / 0.5) sits at about FAR 0.15 % per pair: a frame of Jack is often
+not enough to accept him, so the resolver relies on averaging over `confirm_frames`, and
+some visits become a new identity rather than a false "Jack". Retrieval is good (the
+right dog is usually the best candidate) but absolute scores overlap: fine-tuning a
+projection head (`eval/pet/finetune.py`) on dog identities is the next improvement.
+
+Caveats: these are face crops; the scenario uses whole-body crops (`pet_body`), for which
+no measurement exists yet (the Multi-pose Dog Dataset, CC BY 4.0, 1,657 images of 192
+dogs, is the planned benchmark: its download server refused the automated request, so it
+needs a manual download to `data/mpdd/`).
+
 ## Evaluation and fine-tuning (`eval/pet/`)
 
 - `evaluate.py`:

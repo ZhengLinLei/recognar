@@ -138,6 +138,27 @@ Commercial deployment: SCRFD/ArcFace weights cannot be used as-is; YuNet + SFace
 permissive face pair (lower accuracy on hard poses). For bodies, train OSNet on a
 licensed / in-house dataset, or obtain a commercial licence.
 
+## Measured results
+
+YuNet (`face_detection_yunet_2023mar`) + SFace (`face_recognition_sface_2021dec`), CPU,
+LFW view 2 (6,000 pairs, standard 10-fold protocol), measured 2026-12-09:
+
+| Metric | Value |
+|---|---|
+| 10-fold accuracy | 98.93 % |
+| Images with no face found | 0 / 7,701 |
+| Genuine cosine p1 / p5 / median | 0.21 / 0.44 / 0.67 |
+| Impostor cosine median / p99 / p99.9 / max | 0.08 / 0.29 / 0.34 / 0.41 |
+| Thresholds for FAR 1 % (one pair) | accept 0.29 (FRR 1.4 %) |
+| Thresholds for FAR 0.1 % (one pair) | accept 0.34 (FRR 1.9 %) |
+
+**SFace scores are much lower than the resolver defaults assume** (0.6 / 0.4): with
+those, about half of genuine face matches would not be accepted. Use about 0.35–0.42 /
+0.25 for face-only deployments (`configs/scenarios/server_room_guard.yaml` uses 0.42 /
+0.25). The resolver averages scores over several frames, so per-pair rates are an upper
+bound on per-track errors. LFW is saturated and its impostor pairs are easy; expect worse
+numbers in the wild (pose, low light, small faces).
+
 ## Privacy
 
 Embedders never store images; only vectors leave them. Face and body vectors are biometric

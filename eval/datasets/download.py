@@ -57,9 +57,9 @@ DATASETS: dict[str, DatasetInfo] = {
             name="lfw",
             description="Face verification: 13,233 images, 5,749 people, 6,000 pairs",
             homepage="http://vis-www.cs.umass.edu/lfw/",
-            urls=(
-                "https://ndownloader.figshare.com/files/5976018",  # lfw.tgz (sklearn mirror)
-                "http://vis-www.cs.umass.edu/lfw/pairs.txt",
+            urls=(  # scikit-learn's figshare mirror (the UMass site was down on 2026-12-09)
+                "https://ndownloader.figshare.com/files/5976018",  # lfw.tgz
+                "https://ndownloader.figshare.com/files/5976006",  # pairs.txt
             ),
             size="~173 MB tgz",
             license="No explicit licence; research use, images are of public figures "
@@ -94,12 +94,27 @@ DATASETS: dict[str, DatasetInfo] = {
             name="dogfacenet",
             description="Dog individual re-ID (faces): 8,363 images of 1,393 dogs",
             homepage="https://zenodo.org/records/12578449",
-            urls=(),
-            size="~3.9 GB (three variants; the aligned 224x224 set is the smallest)",
-            license="Unverified - check the Zenodo record before use",
-            registration="No (manual download from Zenodo)",
-            loader="eval.datasets.folder.load_folder_dataset (root/<dog_id>/*.jpg)",
+            urls=(
+                "https://zenodo.org/records/12578449/files/DogFaceNet_224resized.zip?download=1",
+            ),
+            size="75.6 MB (224x224 set, md5 010c207e202bb499039452aa7363b015); "
+            "large 1.8 GB, aligned 2.1 GB",
+            license="CC BY 4.0",
+            registration="No",
+            loader="eval.datasets.folder.load_folder_dataset (after_4_bis/<dog_id>/*.jpg)",
             notes="Pet-specific evaluation lives in eval/pet/ (WP-D).",
+        ),
+        DatasetInfo(
+            name="mpdd",
+            description="Multi-pose Dog Dataset: 1,657 whole-body images of 192 dogs",
+            homepage="https://data.mendeley.com/datasets/v5j6m8dzhv/1",
+            urls=(),
+            size="29.8 MB (MPDD.zip, sha256 "
+            "6c800c1b4aa67629544dec7444dee85bc57781abde1ae1d077ea9ef1804284cd)",
+            license="CC BY 4.0",
+            registration="No (download from the Mendeley page; it refuses scripted requests)",
+            loader="eval.datasets.folder.load_folder_dataset",
+            notes="Whole-body, several poses per dog: the closest match to the pet finder.",
         ),
         DatasetInfo(
             name="petface",

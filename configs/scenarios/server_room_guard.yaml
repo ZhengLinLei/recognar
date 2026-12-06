@@ -4,8 +4,11 @@ detector:
   model: yolo11s.pt
 
 resolver:
-  accept_threshold: 0.65   # stricter: false accepts are worse than false alarms
-  reject_threshold: 0.45
+  # Calibrated for SFace on LFW (6,000 pairs, docs/modules/person.md): impostor cosine
+  # p99.9 = 0.34, max = 0.41; genuine median = 0.67. 0.42 accepts no LFW impostor pair.
+  # Neural defaults (0.6 / 0.4) would reject half of the authorised person's frames.
+  accept_threshold: 0.42   # strict: false accepts are worse than false alarms
+  reject_threshold: 0.25
   reappear_after_s: 60
 
 gallery:
@@ -22,9 +25,11 @@ embedders:
       detector_path: weights/face_detection_yunet_2023mar.onnx
       recognizer_path: weights/face_recognition_sface_2021dec.onnx
       preset: sface
-  - kind: body_onnx
-    options:
-      model_path: weights/osnet_x1_0_market1501.onnx
+  # Body/clothing re-ID (OSNet) is not downloaded yet: its weights are on Google Drive
+  # only and were trained on research-only data. Enable once available:
+  # - kind: body_onnx
+  #   options:
+  #     model_path: weights/osnet_x1_0_market1501.onnx
 
 classes:
   person:
