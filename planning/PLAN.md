@@ -267,7 +267,7 @@ Cada uno: config YAML + script en `examples/` + test de integración + vídeo/ro
 ## 7. Cómo se reparte entre subagentes
 
 - **Idioma**: código, comentarios, documentación y commits en **inglés**. Solo `planning/` (coordinación) en español; los briefs a subagentes pueden ir en español pero piden entregables en inglés.
-- **Estado**: E0, E1, E2 y E3 completadas. E3: `PersistentResolver` (decisión por track con votos acumulados, umbrales de aceptación/rechazo, asignación húngara, re-verificación, oclusiones), `fusion.py`, `builder.py` (embedders desde YAML), `Pipeline.finish/reset/publish`. Benchmark sintético: re-identificación 0 % → 94–100 % con apariencia fiable y 0 fusiones falsas. Pendiente: descargar pesos y medir con modelos reales; umbrales por modelo; E4 (escenarios) y E5 (edge).
+- **Estado**: E0–E4 completadas. E3: resolver persistente con calibración de puntuación por modelo (SFace en LFW, DINOv2 en DogFaceNet). E4: `examples/` con los 4 escenarios (sala de servidores, buscador de mascotas, dron de incendios, semáforos), simulador de escenas (`examples/sim.py`), `recognar enroll`, `recognar run --pose`, sección `camera` (intrínsecos y montaje) en la config. Resultados: servidor 0 falsas alarmas/30 de 30 intrusos; Jack 14/14 con 1/40 confusiones; incendios y semáforos con gid estable entre pasadas y reinicios. Pendiente: pruebas en robot real, pesos OSNet, detector de fuego, ROS 2 en ROS real, E5.
 
 - **Integrador (sesión principal)**: hace E0 y E3, revisa y fusiona cada WP, es el único que toca `core/types.py` e `interfaces.py`.
 - **Un subagente por WP**, cada uno en su propio git worktree/rama (`wp/a-gallery`, `wp/b-spatial`, …), dueño exclusivo de sus carpetas.

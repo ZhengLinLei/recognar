@@ -31,6 +31,11 @@ the config by `resolver/builder.py`); see `docs/modules/resolver.md`. With
 `resolver.persistent: false` the pipeline falls back to `TrackIdResolver` (gid =
 `trk-<camera>-<track_id>`, plain tracker ids with no persistence).
 
+Camera and poses: `camera.intrinsics` (pinhole, pixels) and `camera.mount` (body -> camera,
+ROS body convention) in the config; `recognar.sources.pose.open_pose_source` reads a TUM
+trajectory (rtabmap, odometry) or a GPS CSV (ENU around `spatial.geo_origin`). Enrolment
+from photos: `recognar.enroll.enroll_photos` / `recognar enroll`.
+
 Module documentation: `docs/modules/` (resolver, gallery, spatial, person, pet, generic,
 outputs, evaluation).
 

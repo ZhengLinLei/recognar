@@ -71,3 +71,72 @@ def test_run_fails_cleanly_on_missing_source(repo_root: Path) -> None:
         ["run", "--source", "missing.mp4", "--config", str(repo_root / "configs/default.yaml")]
     )
     assert code == 1
+
+
+STATIC = "classes:\n  traffic light: {mobility: static}\n"
+K = "camera: {intrinsics: {fx: 100, fy: 100, cx: 32, cy: 24, width: 64, height: 48}}\n"
+
+
+def test_run_static_classes_need_pose_and_intrinsics(
+    synthetic_video: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = tmp_path / "c.yaml"
+    config.write_text(STATIC)
+    assert cli.main(["run", "--source", str(synthetic_video), "--config", str(config)]) == 1
+    assert "--pose" in capsys.readouterr().err
+    pose = tmp_path / "poses.txt"
+    pose.write_text("0 0 0 0 0 0 0 1\n100 0 0 0 0 0 0 1\n")
+    args = ["run", "--source", str(synthetic_video), "--config", str(config), "--pose", str(pose)]
+    assert cli.main(args) == 1
+    assert "camera.intrinsics" in capsys.readouterr().err
+
+
+def test_run_with_pose(
+    synthetic_video: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    seen: list[object] = []
+
+    class Spy(_SquareDetector):
+        class_names = ("traffic light",)
+
+        def detect(self, frame: Frame) -> list[Detection]:
+            seen.append(frame.intrinsics)
+            return []
+
+    monkeypatch.setattr(cli, "build_detector", lambda cfg: Spy())
+    config = tmp_path / "c.yaml"
+    config.write_text(STATIC + K + f"spatial: {{map_path: {tmp_path / 'map.db'}}}\n")
+    pose = tmp_path / "poses.txt"
+    pose.write_text("0 0 0 0 0 0 0 1\n100 0 0 0 0 0 0 1\n")
+    out = tmp_path / "e.jsonl"
+    args = ["run", "--source", str(synthetic_video), "--config", str(config), "--pose", str(pose)]
+    code = cli.main([*args, "--output", str(out)])
+    assert code == 0, capsys.readouterr().err
+    assert seen and all(k is not None and k.fx == 100 for k in seen)  # type: ignore[attr-defined]
+
+
+def test_enroll(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import cv2  # noqa: PLC0415
+
+    photos = []
+    rng = np.random.default_rng(0)
+    for i in range(2):  # textured photos: the histogram embedder rates flat images low
+        p = tmp_path / f"jack{i}.png"
+        cv2.imwrite(str(p), rng.integers(0, 255, (160, 120, 3), dtype=np.uint8))
+        photos.append(str(p))
+    config = tmp_path / "c.yaml"
+    config.write_text(
+        f"gallery: {{path: {tmp_path / 'g.db'}}}\n"
+        "embedders:\n  - {kind: generic_hist, options: {settings: {deny_classes: []}}}\n"
+        "classes:\n  dog: {mobility: dynamic, domain: pet, modalities: [generic]}\n"
+    )
+    args = ["enroll", "--config", str(config), "--label", "Jack", "--class", "dog"]
+    assert cli.main([*args, *photos, str(tmp_path / "missing.png")]) == 0
+    io = capsys.readouterr()
+    assert "enrolled 'Jack'" in io.out and "skipped" in io.err
+    assert cli.main([*args, photos[0]]) == 0
+    assert "added samples to 'Jack'" in capsys.readouterr().out
+    assert cli.main([*args[:-1], "cat", photos[0]]) == 1  # class not in the config

@@ -38,23 +38,41 @@ def build_detector(cfg: RecognarConfig) -> Detector:
     return YoloDetector(cfg.detector, classes=classes)
 
 
+def _run_config_problem(cfg: RecognarConfig, args: argparse.Namespace) -> str | None:
+    if not cfg.classes and cfg.default_policy is None:
+        return "config defines no classes: nothing to identify"
+    if cfg.needs_pose and not args.pose:
+        return "config has static / semi-static classes: pass --pose (TUM trajectory or GPS CSV)"
+    if cfg.needs_pose and cfg.camera.intrinsics is None:
+        return "config has static / semi-static classes: set camera.intrinsics"
+    return None
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     from recognar.core.pipeline import Pipeline  # noqa: PLC0415
     from recognar.outputs.registry import build_sinks  # noqa: PLC0415
     from recognar.resolver.builder import build_resolver  # noqa: PLC0415
+    from recognar.sources.pose import camera_intrinsics, open_pose_source  # noqa: PLC0415
     from recognar.sources.video import open_source  # noqa: PLC0415
 
     cfg = _load(args.config)
     if cfg is None:
         return 1
-    if not cfg.classes and cfg.default_policy is None:
-        print("config defines no classes: nothing to identify", file=sys.stderr)
+    problem = _run_config_problem(cfg, args)
+    if problem:
+        print(problem, file=sys.stderr)
         return 1
     sink_cfgs = (
         (SinkConfig(type="jsonl", options={"path": args.output}),) if args.output else cfg.outputs
     )
     try:
-        source = open_source(args.source, camera_id=args.camera_id, max_frames=args.max_frames)
+        pose_source = open_pose_source(args.pose, cfg) if args.pose else None
+        source = open_source(
+            args.source,
+            camera_id=args.camera_id,
+            intrinsics=camera_intrinsics(cfg),
+            max_frames=args.max_frames,
+        )
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -73,7 +91,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    pipeline = Pipeline(cfg, build_detector(cfg), resolver, sinks)
+    pipeline = Pipeline(cfg, build_detector(cfg), resolver, sinks, pose_source=pose_source)
     try:
         stats = pipeline.run(source)
     except KeyboardInterrupt:
@@ -87,6 +105,35 @@ def _cmd_run(args: argparse.Namespace) -> int:
         f"events: {counts or 'none'}",
         file=sys.stderr,
     )
+    return 0
+
+
+def _cmd_enroll(args: argparse.Namespace) -> int:
+    from recognar.enroll import enroll_photos  # noqa: PLC0415
+    from recognar.gallery.sqlite_gallery import SqliteGallery  # noqa: PLC0415
+    from recognar.resolver.builder import build_embedders  # noqa: PLC0415
+
+    cfg = _load(args.config)
+    if cfg is None:
+        return 1
+    try:
+        embedders = build_embedders(cfg)
+        gallery = SqliteGallery(cfg.gallery)
+    except (OSError, ValueError, ImportError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        result = enroll_photos(cfg, gallery, embedders, args.label, args.cls, args.photos)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        gallery.close()
+    action = "enrolled" if result.created else "added samples to"
+    samples = ", ".join(f"{m}: {n}" for m, n in result.samples.items())
+    print(f"{action} {result.label!r} ({result.gid}); samples {samples}")
+    for name in result.skipped:
+        print(f"skipped {name}: no embedding", file=sys.stderr)
     return 0
 
 
@@ -108,7 +155,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--camera-id", default="cam0")
     run.add_argument("--max-frames", type=int, default=None)
+    run.add_argument(
+        "--pose", help="camera/robot poses: TUM trajectory (rtabmap, odometry) or GPS CSV"
+    )
     run.set_defaults(func=_cmd_run)
+
+    enr = sub.add_parser("enroll", help="enrol a named identity from reference photos")
+    enr.add_argument("--config", default="configs/default.yaml")
+    enr.add_argument("--label", required=True, help='name of the identity, e.g. "Jack"')
+    enr.add_argument("--class", dest="cls", required=True, help="detector class, e.g. dog")
+    enr.add_argument("photos", nargs="+", help="photos showing only that subject")
+    enr.set_defaults(func=_cmd_enroll)
     return parser
 
 

@@ -170,9 +170,15 @@ class Recognar:
         """Consume a ``FrameSource`` or open one (video path, camera index, stream URL)
         until it ends; visible identities are reported LOST at the end."""
         if isinstance(source, str | int):
+            from recognar.sources.pose import camera_intrinsics  # noqa: PLC0415
             from recognar.sources.video import open_source  # noqa: PLC0415
 
-            source = open_source(str(source), camera_id=camera_id, max_frames=max_frames)
+            source = open_source(
+                str(source),
+                camera_id=camera_id,
+                intrinsics=camera_intrinsics(self.config),
+                max_frames=max_frames,
+            )
         return self.pipeline.run(source, on_events=on_events)
 
     def reset(self) -> None:

@@ -20,6 +20,12 @@ classes:
     mobility: static
     radius_m: 1.0
 
+# Camera: set the real intrinsics (e.g. from the RGB-D driver) and where it is mounted
+# on the base_link whose poses rtabmap reports.
+camera:
+  intrinsics: {fx: 615, fy: 615, cx: 320, cy: 240, width: 640, height: 480}
+  mount: {translation: [0.2, 0.0, 1.2], rpy_deg: [0, -5, 0]}
+
 outputs:
   - type: ros2
     options:

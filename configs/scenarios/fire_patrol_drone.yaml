@@ -18,14 +18,21 @@ classes:
     radius_m: 25
     min_observations: 5
     lifecycle:
-      not_seen_after_s: 30
+      # Time *in view* without a detection. A drone at 10 m/s keeps a spot in a nadir
+      # camera's footprint for only ~6 s per pass, so this must be shorter than that.
+      not_seen_after_s: 4
       gone_after_s: 1800
   smoke:
     mobility: semi_static
     radius_m: 60
     lifecycle:
-      not_seen_after_s: 60
+      not_seen_after_s: 5
       gone_after_s: 1800
+
+# Camera: set the real intrinsics; the mount is a nadir (straight-down) gimbal.
+camera:
+  intrinsics: {fx: 1000, fy: 1000, cx: 960, cy: 540, width: 1920, height: 1080}
+  mount: {rpy_deg: [0, 90, 0]}
 
 outputs:
   - type: mqtt

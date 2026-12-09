@@ -17,23 +17,38 @@ object a **global id (`gid`)** that survives occlusions, long absences and resta
 Your software receives events such as `new_identity`, `reappeared`, `enrolled_match` or
 `unknown_present` and decides how to react.
 
+## Quick start
+
+```bash
+make install
+# Enrol someone who must be recognised by name (only embeddings are stored):
+recognar enroll --config configs/scenarios/pet_finder.yaml --label Jack --class dog photos/*.jpg
+# Run on a camera / video; events go to JSONL (or MQTT, WebSocket, ROS 2 per the config):
+recognar run --config configs/scenarios/pet_finder.yaml --source 0 --output -
+# Static / semi-static classes also need the robot's poses:
+recognar run --config configs/scenarios/street_landmarks.yaml --source lap.mp4 --pose poses.txt
+```
+
 ## Example scenarios
 
-| Scenario | Config |
-|---|---|
-| Robot guarding a server room: one authorised person, alert on anyone else | `configs/scenarios/server_room_guard.yaml` |
-| Drone patrolling for fires: recognise already-known fires on the next pass | `configs/scenarios/fire_patrol_drone.yaml` |
-| Find a specific pet among many dogs | `configs/scenarios/pet_finder.yaml` |
-| Same traffic light, same id, every lap | `configs/scenarios/street_landmarks.yaml` |
+Runnable examples with demos and measured results: [`examples/`](examples/README.md).
+
+| Scenario | Config | Example |
+|---|---|---|
+| Robot guarding a server room: one authorised person, alert on anyone else | `configs/scenarios/server_room_guard.yaml` | `python -m examples.server_room_guard` |
+| Drone patrolling for fires: recognise already-known fires on the next pass | `configs/scenarios/fire_patrol_drone.yaml` | `python -m examples.fire_patrol` |
+| Find a specific pet among many dogs | `configs/scenarios/pet_finder.yaml` | `python -m examples.pet_finder` |
+| Same traffic light, same id, every lap | `configs/scenarios/street_landmarks.yaml` | `python -m examples.street_landmarks` |
 
 ## Status
 
-E0–E3 are done: contracts, the end-to-end pipeline, every module (gallery, spatial map,
-person / pet / generic embedders, outputs incl. MQTT, WebSocket and ROS 2, evaluation) and
-the persistent identity resolver. On the synthetic long-term benchmark, identities are
-recovered after absences and restarts with no false merges when appearance is reliable
-(see `docs/modules/resolver.md`). Model weights are not shipped: real-world accuracy with
-face / body / pet models is still to be measured. ROS 2 code has not been run on ROS yet.
+E0–E4 are done: contracts, the end-to-end pipeline, every module (gallery, spatial map,
+person / pet / generic embedders, outputs incl. MQTT, WebSocket and ROS 2, evaluation), the
+persistent identity resolver with per-model score calibration, and the four scenarios with
+runnable demos. Measured with real models on public datasets: faces (YuNet + SFace, LFW
+98.9 %), dogs (DINOv2, DogFaceNet rank-1 88 %); see `examples/README.md` for the scenario
+results. Not done yet: field tests on a robot camera, a body/clothing re-ID model (OSNet
+weights), a fire detector, running the ROS 2 node on ROS, edge deployment (E5).
 
 ## Development
 

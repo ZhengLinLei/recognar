@@ -1,0 +1,54 @@
+# Scenario examples
+
+Each example is a small, runnable robot application built on the `Recognar` facade: a
+config in `configs/scenarios/`, a script here, and a test in `tests/examples/`. Run them
+from the repository root as modules (`python -m examples.<name>`).
+
+| Example | What it shows | Demo needs | Demo result (2026-12-09) |
+|---|---|---|---|
+| `server_room_guard` | One enrolled person is authorised; anyone else raises `UNKNOWN_PRESENT` | `data/lfw` + YuNet/SFace weights | 10/10 visits of the operator recognised, 30/30 strangers alerted, 0 false alarms, 0 false accepts |
+| `pet_finder` | "Jack" enrolled from photos, found among other dogs (`ENROLLED_MATCH`) | DogFaceNet + DINOv2 weights | 14/14 visits of Jack found, 1/40 other dogs taken for Jack |
+| `fire_patrol` | Semi-static fires from a GPS drone: same fire next day = same gid; new fires; extinguished fires become `not_seen` | nothing (synthetic) | 3/3 fires correct over two days with a restart; positions within 1 m |
+| `street_landmarks` | Static landmarks with SLAM odometry: same traffic light = same gid every lap | nothing (synthetic) | 11/11 landmarks keep one gid over 3 laps with odometry drift and a restart; none merged (two lights 2.5 m apart) |
+
+```bash
+python -m examples.fire_patrol --demo
+python -m examples.street_landmarks --demo
+python -m examples.server_room_guard --demo   # after downloading LFW and the face models
+python -m examples.pet_finder --demo          # after downloading DogFaceNet and DINOv2
+```
+
+## On a real robot
+
+```bash
+# Enrol the people / pets that must be recognised by name (only embeddings are stored):
+recognar enroll --config configs/scenarios/pet_finder.yaml --label Jack --class dog photos/jack_*.jpg
+
+# Appearance scenarios: a camera index, video file or stream.
+python -m examples.pet_finder --source 0 --label Jack
+python -m examples.server_room_guard --source rtsp://camera/stream
+
+# Spatial scenarios also need poses: a TUM trajectory (rtabmap: File > Export poses) or a
+# GPS CSV (timestamp, lat, lon, alt, heading|yaw), plus camera.intrinsics / camera.mount
+# in the config.
+python -m examples.street_landmarks --source lap.mp4 --pose lap_poses.txt
+python -m examples.fire_patrol --source patrol.mp4 --pose patrol_gps.csv
+```
+
+The same runs work without the scripts: `recognar run --config ... --source ... [--pose ...]`
+writes every event as JSONL (or to the outputs in the config: MQTT, WebSocket, ROS 2).
+
+## How the demos are built (`sim.py`)
+
+* **Spatial demos**: a `ScriptedDetector` projects objects at known world positions into
+  the camera, using the *same* pose source the pipeline reads (the demo writes a real TUM
+  or GPS CSV file first). Boxes get pixel noise, misses and false positives; the street
+  demo also renders an RGB-D depth image. Fires use ground-plane / triangulated depth.
+* **Appearance demos**: each "visit" is one dataset photo shown to the camera for a few
+  frames as one track, with an empty frame after it. The models and the resolver are the
+  real ones; only the detector is scripted (the photos are already crops).
+
+Caveats: the appearance demos use dataset crops, not a robot camera (pose, light, size and
+blur will be worse in the field); DogFaceNet are dog *faces* while the pet scenario embeds
+whole bodies. The fire and street demos validate geometry, association and lifecycle, not
+a fire detector (none is shipped: train one on your data).

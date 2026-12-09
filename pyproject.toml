@@ -85,7 +85,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --import-mode=importlib"
-pythonpath = ["tests"]
+pythonpath = ["tests", "."]
 markers = [
     "integration: end-to-end tests that may need models or video fixtures",
     "gpu: tests that require a CUDA/MPS device",

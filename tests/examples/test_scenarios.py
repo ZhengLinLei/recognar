@@ -1,0 +1,80 @@
+"""End-to-end scenario demos (E4).
+
+The synthetic ones (fire patrol, street landmarks) need no model or data and run with
+the unit tests. The appearance ones need local weights and datasets and are marked
+``integration`` (skipped when the files are missing).
+"""
+
+from __future__ import annotations
+
+import io
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import pytest
+
+from examples import fire_patrol, pet_finder, server_room_guard, street_landmarks
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_fire_patrol_same_fire_same_gid_next_day(tmp_path: Path) -> None:
+    gids = fire_patrol.demo(tmp_path, verbose=False)
+    assert len(gids["A"]) == 1  # burning on both days: one gid
+    assert len(gids["B"]) == 1 and len(gids["C"]) == 1
+    assert len({gids["A"][0], gids["B"][0], gids["C"][0]}) == 3
+
+
+def test_fire_patrol_extinguished_fire_is_not_seen(tmp_path: Path) -> None:
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        gids = fire_patrol.demo(tmp_path, verbose=True)
+    day2 = buf.getvalue().split("--- after day 2")[1]
+    line_b = next(line for line in day2.splitlines() if gids["B"][0] in line)
+    assert "not_seen" in line_b
+    for name in ("A", "C"):
+        assert "active" in next(line for line in day2.splitlines() if gids[name][0] in line)
+
+
+def test_street_landmarks_keep_gids_across_laps_and_restart(tmp_path: Path) -> None:
+    per_lap = street_landmarks.demo(tmp_path, verbose=False)
+    assert set(per_lap) == {o.name for o in street_landmarks.world()}
+    first = {}
+    for name, laps in per_lap.items():
+        assert all(len(g) == 1 for g in laps), (name, laps)  # one gid per lap
+        assert laps[0] == laps[1] == laps[2], (name, laps)  # the same on every lap
+        first[name] = next(iter(laps[0]))
+    assert len(set(first.values())) == len(first)  # no two landmarks merged
+
+
+LFW = ROOT / "data/lfw"
+FACE_WEIGHTS = [
+    ROOT / "weights/face_detection_yunet_2023mar.onnx",
+    ROOT / "weights/face_recognition_sface_2021dec.onnx",
+]
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    not (LFW / "lfw").is_dir() or not all(p.is_file() for p in FACE_WEIGHTS),
+    reason="needs data/lfw and the YuNet + SFace weights",
+)
+def test_server_room_guard_on_lfw(tmp_path: Path) -> None:
+    r = server_room_guard.demo(tmp_path, LFW, verbose=False)
+    assert r.authorised_alerts == 0
+    assert r.stranger_alerts == r.stranger_visits
+    assert r.enrolled_label_on_stranger == 0
+
+
+DOGS = ROOT / "data/dogfacenet/after_4_bis"
+DINO = ROOT / "weights/dinov2_vits14.safetensors"
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    not DOGS.is_dir() or not DINO.is_file(), reason="needs DogFaceNet and DINOv2 weights"
+)
+def test_pet_finder_on_dogfacenet(tmp_path: Path) -> None:
+    r = pet_finder.demo(tmp_path, DOGS, verbose=False)
+    assert r.jack_found >= 0.8 * r.jack_visits
+    assert r.others_called_jack <= 2

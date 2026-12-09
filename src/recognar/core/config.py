@@ -227,6 +227,38 @@ class SpatialConfig(_Strict):
     map_path: Path = Path("data/landmarks.db")
 
 
+class IntrinsicsConfig(_Strict):
+    """Pinhole intrinsics of the (rectified) camera image, in pixels."""
+
+    fx: PositiveFloat
+    fy: PositiveFloat
+    cx: float
+    cy: float
+    width: PositiveInt
+    height: PositiveInt
+
+
+class CameraMountConfig(_Strict):
+    """Where the camera sits on the robot body whose pose the pose source gives (ROS body
+    convention: x forward, y left, z up)."""
+
+    translation: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    """Camera position in the body frame (m)."""
+
+    rpy_deg: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    """Roll, pitch, yaw of the camera link in the body frame (degrees; pitch > 0 = tilted
+    down, e.g. 90 for a nadir drone camera)."""
+
+
+class CameraConfig(_Strict):
+    intrinsics: IntrinsicsConfig | None = None
+    """Needed by static / semi-static classes (projection to the world)."""
+
+    mount: CameraMountConfig | None = None
+    """Body -> camera extrinsic. None = the pose source already gives the camera pose
+    (OpenCV optical frame)."""
+
+
 class EmbedderConfig(_Strict):
     """One appearance embedder. Built by ``recognar.resolver.builder.build_embedders``."""
 
@@ -254,6 +286,7 @@ class RecognarConfig(_Strict):
     resolver: ResolverConfig = Field(default_factory=ResolverConfig)
     gallery: GalleryConfig = Field(default_factory=GalleryConfig)
     spatial: SpatialConfig = Field(default_factory=SpatialConfig)
+    camera: CameraConfig = Field(default_factory=CameraConfig)
     classes: dict[str, ClassPolicy] = Field(default_factory=dict)
     """Policy per detector class name. Classes not listed use ``default_policy``."""
 
