@@ -105,6 +105,29 @@ class DetectorConfig(_Strict):
     image_size: PositiveInt = 640
 
 
+class ScoreCalibration(_Strict):
+    """Where one embedding model's raw cosine scores sit on the resolver's decision scale.
+
+    Models score on different scales (SFace impostors stay below ~0.4, DINOv2 impostors
+    reach ~0.8), so raw cosines are mapped piecewise-linearly before fusion: raw
+    ``reject`` -> ``ResolverConfig.reject_threshold``, raw ``accept`` ->
+    ``accept_threshold``, 0 -> 0 and 1 -> 1. Calibrate both values on labelled pairs with
+    ``eval.metrics.reid.select_resolver_thresholds``.
+    """
+
+    accept: Probability
+    """Raw cosine treated as "same identity" (e.g. the score at the target FAR)."""
+
+    reject: Probability
+    """Raw cosine treated as "clearly someone else" (e.g. the score at the target FRR)."""
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if not 0.0 < self.reject < self.accept < 1.0:
+            raise ValueError("calibration needs 0 < reject < accept < 1")
+        return self
+
+
 class ResolverConfig(_Strict):
     accept_threshold: Probability = 0.6
     """Fused score at or above which a track is assigned an existing identity."""
@@ -151,6 +174,11 @@ class ResolverConfig(_Strict):
     """Appearance of a detection is ignored (no vote, no gallery sample) in frames where
     more than this fraction of its box is covered by another detection: its crop shows
     someone else too."""
+
+    score_calibration: dict[str, ScoreCalibration] = Field(default_factory=dict)
+    """Per-model calibration, keyed by embedding ``model_name`` or a prefix of it (e.g.
+    ``face_recognition_sface``). Models without one are used raw. ``embedders[].calibration``
+    is the usual place to set it; this map is for embedders passed in code."""
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -207,6 +235,9 @@ class EmbedderConfig(_Strict):
     ``pet_timm``) or ``"package.module:callable"`` taking ``**options``."""
 
     options: dict[str, Any] = Field(default_factory=dict)
+
+    calibration: ScoreCalibration | None = None
+    """Raw-score anchors of this embedder's model (see ``ScoreCalibration``)."""
 
 
 class SinkConfig(_Strict):

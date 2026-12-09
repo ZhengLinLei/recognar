@@ -1,0 +1,8 @@
+Recognar
+Copyright 2026 Zheng Lin Lei
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Model weights and datasets are not distributed with Recognar. Each one that you
+download is subject to its own licence; see docs/modules/person.md,
+docs/modules/pet.md, docs/modules/generic.md and eval/datasets/download.py.

@@ -173,9 +173,12 @@ def build_resolver(
 
         radius = {c: p.radius_m for c, p in config.classes.items()}
         landmark_map = SqliteLandmarkMap(config.spatial, radius)
-    return PersistentResolver(
-        config,
-        build_embedders(config) if embedders is None else embedders,
-        gallery,
-        landmark_map,
-    )
+    calibrations = {}
+    if embedders is None:
+        embedders = build_embedders(config)
+        calibrations = {
+            emb.model_name: c.calibration
+            for emb, c in zip(embedders, config.embedders, strict=True)
+            if c.calibration is not None
+        }
+    return PersistentResolver(config, embedders, gallery, landmark_map, calibrations=calibrations)

@@ -19,6 +19,6 @@ setup(
     maintainer="Recognar maintainers",
     maintainer_email="maintainer@example.com",
     description="ROS 2 node running Recognar persistent identities.",
-    license="Proprietary",
+    license="Apache-2.0",
     entry_points={"console_scripts": [f"recognar_node = {PACKAGE}.recognar_node:main"]},
 )

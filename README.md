@@ -44,3 +44,15 @@ make check
 .venv/bin/recognar run --source video.mp4 --config configs/default.yaml --output -
 .venv/bin/recognar config-check configs/scenarios/server_room_guard.yaml
 ```
+
+
+> [!NOTE]  
+> Project made with the help of AI to accelerate project creation.
+
+## License
+
+Recognar is licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE).
+
+Model weights and datasets are not part of this repository and keep their own licences,
+some of them non-commercial (e.g. InsightFace weights, Market-1501, LFW). The module docs
+list the licence of every model and dataset referenced.

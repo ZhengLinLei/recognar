@@ -139,9 +139,10 @@ measured 2026-12-09:
 | Accept for FAR 1 % (one pair) | 0.61 (FRR 19 %) |
 | Accept for FAR 0.1 % (one pair) | 0.72 (FRR 47 %) |
 
-`pet_finder.yaml` (0.7 / 0.5) sits at about FAR 0.15 % per pair: a frame of Jack is often
-not enough to accept him, so the resolver relies on averaging over `confirm_frames`, and
-some visits become a new identity rather than a false "Jack". Retrieval is good (the
+`pet_finder.yaml` declares `calibration: {accept: 0.72, reject: 0.38}` (raw FAR 0.1 % /
+FRR 1 %) on the DINOv2 embedder. About half of single genuine pairs score below the accept
+anchor, so the resolver relies on averaging over `confirm_frames`, and some visits become
+a new identity rather than a false "Jack". Retrieval is good (the
 right dog is usually the best candidate) but absolute scores overlap: fine-tuning a
 projection head (`eval/pet/finetune.py`) on dog identities is the next improvement.
 

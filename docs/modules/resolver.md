@@ -53,13 +53,32 @@ day to day; `age` = time since the candidate was last seen). A modality where th
 does not appear is left out of its mean (neutral), so an identity enrolled with body
 samples only can still be matched while a face is visible.
 
-### Thresholds are per embedder
+### Per-model score calibration
 
-`accept_threshold` / `reject_threshold` default to 0.6 / 0.4, suitable for neural
-embedders (ArcFace, OSNet, DINOv2). Other embedders need their own values: the colour
-histogram (`generic_hist`) gives impostor cosines up to ~0.96 on similar colours, so it
-needs about 0.95 / 0.85. Calibrate with
-`eval.metrics.reid.select_resolver_thresholds(genuine, impostor, target_far)`.
+Embedding models score on different scales: on LFW, SFace never exceeds 0.41 for two
+different people, while DINOv2 on dog faces reaches 0.72 at FAR 0.1 %. A single pair of
+thresholds cannot fit both, and fusing raw scores would let the higher-scaled model
+dominate. So `accept_threshold` / `reject_threshold` define a **shared decision scale**,
+and each model declares where its raw cosine sits on it:
+
+```yaml
+embedders:
+  - kind: face_onnx
+    options: {...}
+    calibration: {accept: 0.41, reject: 0.21}   # raw SFace cosines
+```
+
+Raw scores are mapped piecewise-linearly through (0, 0), (`reject`, `reject_threshold`),
+(`accept`, `accept_threshold`), (1, 1) before fusion (`fusion.calibrate`). Models without a
+calibration are used raw. Embedders passed in code are calibrated with
+`resolver.score_calibration` (keyed by model name or a prefix of it) or the
+`calibrations=` argument of `PersistentResolver`.
+
+How to choose the anchors: on labelled pairs, `accept` = raw score at the target false
+accept rate, `reject` = raw score at the target false reject rate
+(`eval.metrics.reid.select_resolver_thresholds(genuine, impostor, target_far, target_frr)`).
+Measured values: SFace on LFW (`docs/modules/person.md`), DINOv2 on DogFaceNet
+(`docs/modules/pet.md`); the colour histogram on synthetic crops is about 0.95 / 0.85.
 
 ## Static and semi-static identities
 
@@ -80,6 +99,7 @@ resolver:
   reverify_every_n_frames: 30
   reverify_failures: 2
   max_overlap: 0.3
+  score_calibration: {}     # model name prefix -> {accept, reject}
   track_ttl_s: 5.0
   query_k: 5
 embedders:                   # see recognar/resolver/builder.py for every kind
@@ -119,7 +139,8 @@ clip, so the correctness of those merges is not measured.
 ## Limitations
 
 - Real accuracy depends on the embedders, whose weights are not shipped yet.
-- Thresholds are global, not per model; calibrate them for the embedders you deploy.
+- Calibration is per model, measured on public benchmarks (LFW, DogFaceNet), not on the
+  deployment camera; re-measure on your own footage when possible.
 - Identities are never merged automatically after the fact (`Gallery.merge` exists for
   manual or future use).
 - One resolver per gallery file (the gallery's in-memory index is per process).

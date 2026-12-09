@@ -19,6 +19,9 @@ embedders:
       weights_path: weights/dinov2_vits14.safetensors
       settings:
         model_name: dinov2_vits14@224-lb-1
+    # DINOv2 raw cosine on DogFaceNet (docs/modules/pet.md): FAR 0.1 % at 0.72,
+    # FRR 1 % at 0.38. Dog faces, not bodies: re-check on whole-body crops.
+    calibration: {accept: 0.72, reject: 0.38}
 
 classes:
   dog:

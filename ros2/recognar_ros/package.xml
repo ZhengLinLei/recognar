@@ -5,7 +5,7 @@
   <version>0.0.1</version>
   <description>ROS 2 node running Recognar: persistent identities on top of YOLO.</description>
   <maintainer email="maintainer@example.com">Recognar maintainers</maintainer>
-  <license>Proprietary</license>
+  <license>Apache-2.0</license>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>recognar_msgs</exec_depend>

@@ -26,24 +26,32 @@ identities and clients only ever see decided gids.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 import numpy as np
 
-from recognar.core.config import ClassPolicy, RecognarConfig
+from recognar.core.config import ClassPolicy, RecognarConfig, ScoreCalibration
 from recognar.core.interfaces import Embedder, Gallery, LandmarkMap
 from recognar.core.types import (
     Detection,
     Domain,
     Embedding,
     Frame,
+    GalleryMatch,
     IdentityEvent,
     IdentityObservation,
     Mobility,
     Pose,
     ResolverResult,
 )
-from recognar.resolver.fusion import FusedScore, ModalityEvidence, fuse
+from recognar.resolver.fusion import (
+    FusedScore,
+    ModalityEvidence,
+    calibrate,
+    find_calibration,
+    fuse,
+)
 from recognar.resolver.track_state import TrackKey, TrackState
 from recognar.spatial.assignment import linear_assignment
 from recognar.spatial.engine import SpatialEngine
@@ -89,7 +97,11 @@ class PersistentResolver:
         gallery: Gallery | None = None,
         landmark_map: LandmarkMap | None = None,
         spatial_engine: SpatialEngine | None = None,
+        calibrations: Mapping[str, ScoreCalibration] | None = None,
     ) -> None:
+        """``calibrations`` (model name or prefix -> calibration) extend
+        ``config.resolver.score_calibration``; ``build_resolver`` passes the ones declared
+        on ``config.embedders``."""
         self.config = config
         self.cfg = config.resolver
         self.embedders = list(embedders)
@@ -114,6 +126,16 @@ class PersistentResolver:
             log.warning(
                 "no embedders configured: dynamic identities cannot be re-identified "
                 "(every track becomes a new identity)"
+            )
+
+        self._calibration_table = {**self.cfg.score_calibration, **(calibrations or {})}
+        self._calibration_cache: dict[str, ScoreCalibration | None] = {}
+        for emb in self.embedders:
+            cal = self._calibration(emb.model_name)
+            log.info(
+                "embedder %s: %s",
+                emb.model_name,
+                f"calibrated (reject {cal.reject}, accept {cal.accept})" if cal else "raw scores",
             )
 
         self._tracks: dict[TrackKey, TrackState] = {}
@@ -246,8 +268,9 @@ class PersistentResolver:
 
     def _score(self, embs: Sequence[Embedding], domain: Domain, t: float) -> dict[str, FusedScore]:
         assert self.gallery is not None
+        k = self.cfg.query_k
         evidence = [
-            ModalityEvidence(e, self.gallery.query(e, k=self.cfg.query_k, domain=domain))
+            ModalityEvidence(e, self._calibrated(e, self.gallery.query(e, k=k, domain=domain)))
             for e in embs
         ]
         return fuse(
@@ -256,6 +279,20 @@ class PersistentResolver:
             age_s=lambda gid: self._age(gid, t),
             body_half_life_s=self.cfg.body_half_life_s,
         )
+
+    def _calibration(self, model_name: str) -> ScoreCalibration | None:
+        if model_name not in self._calibration_cache:
+            self._calibration_cache[model_name] = find_calibration(
+                model_name, self._calibration_table
+            )
+        return self._calibration_cache[model_name]
+
+    def _calibrated(self, emb: Embedding, matches: Sequence[GalleryMatch]) -> list[GalleryMatch]:
+        cal = self._calibration(emb.model)
+        if cal is None:
+            return list(matches)
+        a, r = self.cfg.accept_threshold, self.cfg.reject_threshold
+        return [replace(m, score=calibrate(m.score, cal, a, r)) for m in matches]
 
     def _age(self, gid: str, t: float) -> float | None:
         assert self.gallery is not None

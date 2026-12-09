@@ -14,6 +14,7 @@ from recognar.core.config import (
     EmbedderConfig,
     RecognarConfig,
     ResolverConfig,
+    ScoreCalibration,
     SpatialConfig,
 )
 from recognar.core.interfaces import Embedder, IdentityResolver
@@ -315,3 +316,49 @@ def test_covered_fraction() -> None:
     boxes = [np.array([0.0, 0, 10, 10]), np.array([5.0, 0, 15, 10]), np.array([50.0, 0, 60, 10])]
     assert _covered_fraction(boxes) == [0.5, 0.5, 0.0]
     assert _covered_fraction(boxes[:1]) == [0.0]
+
+
+class LowScaleEmbedder(CodeEmbedder):
+    """A model whose genuine scores are low (~0.3, impostors ~0 +- 0.06), like SFace on a
+    smaller scale: each frame adds fresh noise to the identity's vector."""
+
+    def embed(self, frame: Frame, detections: Sequence[Detection]) -> list[Embedding | None]:
+        out: list[Embedding | None] = []
+        for d in detections:
+            code = int(d.bbox_xyxy[0]) // 1000
+            rng = np.random.default_rng(int(frame.timestamp * 1000) + code)
+            vec = np.random.default_rng(code).standard_normal(256) + 1.5 * rng.standard_normal(256)
+            out.append(Embedding.from_raw(vec, "lowscale@1", self.modality))
+        return out
+
+
+def test_score_calibration_lets_low_scale_models_match(gallery: InMemoryGallery) -> None:
+    def returns(r: PersistentResolver) -> bool:
+        (first,) = gids(run(r, track_script(1, 1, 0.0, 5)))[-1]
+        later = gids(run(r, track_script(1, 2, 60.0, 20)))[-1]
+        return later == {first}
+
+    raw = PersistentResolver(config(), [LowScaleEmbedder()], InMemoryGallery())
+    assert not returns(raw)  # ~0.3 raw is "someone else" on the default scale
+    cal = {"lowscale": ScoreCalibration(accept=0.2, reject=0.1)}
+    assert returns(PersistentResolver(config(), [LowScaleEmbedder()], gallery, calibrations=cal))
+    via_config = config(score_calibration=cal)
+    assert returns(PersistentResolver(via_config, [LowScaleEmbedder()], InMemoryGallery()))
+
+
+def test_builder_passes_embedder_calibration(tmp_path: Path) -> None:
+    cfg = RecognarConfig(
+        classes=config().classes,
+        gallery={"path": tmp_path / "g.db"},  # type: ignore[arg-type]
+        embedders=(
+            EmbedderConfig(
+                kind="generic_hist",
+                options={"settings": {"deny_classes": []}},
+                calibration=ScoreCalibration(accept=0.95, reject=0.85),
+            ),
+        ),
+    )
+    r = build_resolver(cfg)
+    assert isinstance(r, PersistentResolver)
+    assert r._calibration(r.embedders[0].model_name) == ScoreCalibration(accept=0.95, reject=0.85)
+    r.close()

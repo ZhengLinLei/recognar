@@ -15,7 +15,8 @@ fused score of a candidate is the weighted mean of its per-modality scores:
   enrolled with body samples only can still be matched while a face is visible. The face
   weight dominates whenever both are present.
 
-Scores are cosine similarities clipped to [0, 1].
+Scores are cosine similarities, mapped onto the resolver's decision scale by the model's
+``ScoreCalibration`` when one is configured (``calibrate``), then clipped to [0, 1].
 """
 
 from __future__ import annotations
@@ -23,9 +24,34 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from recognar.core.config import ScoreCalibration
 from recognar.core.types import Embedding, GalleryMatch, Modality
 
 DECAYING_MODALITIES: frozenset[Modality] = frozenset({Modality.BODY})
+
+
+def calibrate(raw: float, cal: ScoreCalibration | None, accept: float, reject: float) -> float:
+    """Map a raw cosine onto the decision scale: piecewise-linear through (0, 0),
+    (cal.reject, reject), (cal.accept, accept), (1, 1); clipped to [0, 1]."""
+    s = min(max(raw, 0.0), 1.0)
+    if cal is None:
+        return s
+    xs = (0.0, cal.reject, cal.accept, 1.0)
+    ys = (0.0, reject, accept, 1.0)
+    for i in range(3):
+        if s <= xs[i + 1]:
+            return ys[i] + (s - xs[i]) * (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i])
+    return 1.0
+
+
+def find_calibration(
+    model_name: str, table: Mapping[str, ScoreCalibration]
+) -> ScoreCalibration | None:
+    """Exact ``model_name`` first, then the longest key that is a prefix of it."""
+    if model_name in table:
+        return table[model_name]
+    keys = [k for k in table if model_name.startswith(k)]
+    return table[max(keys, key=len)] if keys else None
 
 
 @dataclass(frozen=True, slots=True)

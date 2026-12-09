@@ -152,10 +152,11 @@ LFW view 2 (6,000 pairs, standard 10-fold protocol), measured 2026-12-09:
 | Thresholds for FAR 1 % (one pair) | accept 0.29 (FRR 1.4 %) |
 | Thresholds for FAR 0.1 % (one pair) | accept 0.34 (FRR 1.9 %) |
 
-**SFace scores are much lower than the resolver defaults assume** (0.6 / 0.4): with
-those, about half of genuine face matches would not be accepted. Use about 0.35–0.42 /
-0.25 for face-only deployments (`configs/scenarios/server_room_guard.yaml` uses 0.42 /
-0.25). The resolver averages scores over several frames, so per-pair rates are an upper
+**SFace scores are much lower than the resolver's default scale assumes** (0.6 / 0.4):
+used raw, about half of genuine face matches would not be accepted. Declare its raw scale
+with `calibration: {accept: 0.41, reject: 0.21}` on the embedder (see "Per-model score
+calibration" in `docs/modules/resolver.md`), as `configs/scenarios/server_room_guard.yaml`
+does. The resolver averages scores over several frames, so per-pair rates are an upper
 bound on per-track errors. LFW is saturated and its impostor pairs are easy; expect worse
 numbers in the wild (pose, low light, small faces).
 
