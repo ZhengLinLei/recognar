@@ -173,9 +173,13 @@ def build_resolver(
 
         radius = {c: p.radius_m for c, p in config.classes.items()}
         landmark_map = SqliteLandmarkMap(config.spatial, radius)
-    calibrations = {}
     if embedders is None:
         embedders = build_embedders(config)
+    calibrations = {}
+    # Embedders built from ``config.embedders`` (here or by the caller, in the same order)
+    # take the calibration declared next to them; custom embedders use
+    # ``resolver.score_calibration``.
+    if len(embedders) == len(config.embedders):
         calibrations = {
             emb.model_name: c.calibration
             for emb, c in zip(embedders, config.embedders, strict=True)

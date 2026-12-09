@@ -8,6 +8,9 @@ resolver:
   # its `calibration` below).
   accept_threshold: 0.65   # stricter: false accepts are worse than false alarms
   reject_threshold: 0.45
+  # A face between the thresholds (resembles an earlier visitor) is still reported as an
+  # unknown person after this many frames, so someone walking past quickly is not missed.
+  max_pending_frames: 5
   reappear_after_s: 60
 
 gallery:

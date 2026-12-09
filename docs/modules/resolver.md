@@ -70,7 +70,9 @@ embedders:
 
 Raw scores are mapped piecewise-linearly through (0, 0), (`reject`, `reject_threshold`),
 (`accept`, `accept_threshold`), (1, 1) before fusion (`fusion.calibrate`). Models without a
-calibration are used raw. Embedders passed in code are calibrated with
+calibration are used raw. `build_resolver(config, embedders=...)` keeps the calibrations
+of `config.embedders` when the embedders are given in the same order (as built by
+`build_embedders(config)`); other embedders passed in code are calibrated with
 `resolver.score_calibration` (keyed by model name or a prefix of it) or the
 `calibrations=` argument of `PersistentResolver`.
 

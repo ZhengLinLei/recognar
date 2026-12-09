@@ -143,8 +143,24 @@ measured 2026-12-09:
 FRR 1 %) on the DINOv2 embedder. About half of single genuine pairs score below the accept
 anchor, so the resolver relies on averaging over `confirm_frames`, and some visits become
 a new identity rather than a false "Jack". Retrieval is good (the
-right dog is usually the best candidate) but absolute scores overlap: fine-tuning a
-projection head (`eval/pet/finetune.py`) on dog identities is the next improvement.
+right dog is usually the best candidate) but absolute scores overlap.
+
+**Projection head (measured 2026-12-09).** `eval/pet/finetune.py` trained a 384→256 linear
+head with ArcFace loss on frozen DINOv2 features of 928 DogFaceNet dogs (id % 3 != 0) in a
+few seconds on CPU. On the 465 held-out dogs:
+
+| | DINOv2 raw | + head |
+|---|---|---|
+| rank-1 / mAP | 0.925 / 0.786 | 0.934 / 0.827 |
+| FRR at FAR 0.1 % (one pair) | 49 % | 33 % |
+| Calibration (accept / reject) | 0.72 / 0.38 | 0.465 / 0.095 |
+| Pet-finder demo, 8 dogs as Jack: Jack found | 67 / 88 | 82 / 88 |
+| other dogs taken for Jack | 3 / 480 | 4 / 480 |
+
+Use it with `projection_path` in the `pet_timm` / `pet_onnx` options, a new `model_name`
+(e.g. `...+dfn-head256`) and the head's calibration; `python -m examples.pet_finder --demo
+--head --jacks 8` reproduces the table. The head file is a local artefact under `weights/`
+(trained on CC BY 4.0 data), not in git.
 
 Caveats: these are face crops; the scenario uses whole-body crops (`pet_body`), for which
 no measurement exists yet (the Multi-pose Dog Dataset, CC BY 4.0, 1,657 images of 192

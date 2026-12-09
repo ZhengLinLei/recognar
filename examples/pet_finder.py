@@ -73,13 +73,27 @@ def run(config: RecognarConfig, source: str, label: str) -> Finder:
 # --- DogFaceNet demo --------------------------------------------------------------------
 
 
-def demo_config(workdir: Path) -> RecognarConfig:
+HEAD = ROOT / "weights/dinov2_vits14_dogfacenet_head256.npy"
+HEAD_CALIBRATION = {"accept": 0.465, "reject": 0.095}
+"""Raw-score anchors of DINOv2 + the DogFaceNet head on held-out dogs (FAR 0.1 % / FRR 1 %)."""
+
+
+def held_out(dog: Path) -> bool:
+    """Dogs never used to train the projection head (``eval/pet`` split: id % 3 == 0)."""
+    return int(dog.name) % 3 == 0
+
+
+def demo_config(workdir: Path, head: Path | None = None) -> RecognarConfig:
     data = load_config(CONFIG).model_dump(mode="json")
     data["gallery"]["path"] = str(workdir / "pets.db")
     data["outputs"] = []
     for emb in data["embedders"]:
         if "weights_path" in emb["options"]:
             emb["options"]["weights_path"] = str(ROOT / emb["options"]["weights_path"])
+        if head is not None and emb["kind"] == "pet_timm":
+            emb["options"]["projection_path"] = str(head)
+            emb["options"]["settings"]["model_name"] += "+dfn-head256"
+            emb["calibration"] = HEAD_CALIBRATION
     return RecognarConfig.model_validate(data)
 
 
@@ -91,13 +105,26 @@ class DemoResult:
     others_called_jack: int
 
 
-def demo(workdir: Path, dogs_root: Path, *, others: int = 40, verbose: bool = True) -> DemoResult:
-    dogs = sorted((p for p in dogs_root.iterdir() if p.is_dir()), key=lambda p: int(p.name))
-    jack = next(d for d in dogs if len(list(d.glob("*.jpg"))) >= 10)
+def demo(
+    workdir: Path,
+    dogs_root: Path,
+    *,
+    others: int = 40,
+    jack_index: int = 0,
+    head: Path | None = None,
+    verbose: bool = True,
+) -> DemoResult:
+    """Enrol the ``jack_index``-th held-out dog with >= 10 photos as Jack, then show the
+    camera his other photos and ``others`` other held-out dogs."""
+    dogs = sorted(
+        (p for p in dogs_root.iterdir() if p.is_dir() and held_out(p)), key=lambda p: int(p.name)
+    )
+    jack = [d for d in dogs if len(list(d.glob("*.jpg"))) >= 10][jack_index]
     photos = sorted(jack.glob("*.jpg"))
-    strangers = [d for d in dogs if d != jack][:: max(1, len(dogs) // others)][:others]
+    pool = [d for d in dogs if d != jack]
+    strangers = pool[:: max(1, len(pool) // others)][:others]
 
-    cfg = demo_config(workdir)
+    cfg = demo_config(workdir, head)
     embedders = build_embedders(cfg)
     gallery = SqliteGallery(cfg.gallery)
     res = enroll_photos(cfg, gallery, embedders, "Jack", "dog", photos[:4])
@@ -124,6 +151,28 @@ def demo(workdir: Path, dogs_root: Path, *, others: int = 40, verbose: bool = Tr
     )
 
 
+def demo_many(
+    dogs_root: Path,
+    *,
+    jacks: int = 8,
+    others: int = 60,
+    head: Path | None = None,
+    verbose: bool = False,
+) -> DemoResult:
+    """:func:`demo` with ``jacks`` different dogs playing Jack; results are summed."""
+    total = DemoResult(0, 0, 0, 0)
+    for i in range(jacks):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = demo(Path(tmp), dogs_root, others=others, jack_index=i, head=head, verbose=verbose)
+        total = DemoResult(
+            total.jack_visits + r.jack_visits,
+            total.jack_found + r.jack_found,
+            total.other_visits + r.other_visits,
+            total.others_called_jack + r.others_called_jack,
+        )
+    return total
+
+
 def _img(path: Path) -> np.ndarray:
     img = cv2.imread(str(path), cv2.IMREAD_COLOR)
     if img is None:
@@ -140,11 +189,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--config", default=str(CONFIG))
     p.add_argument("--source", help="camera index, video file or stream URL")
     p.add_argument("--label", default="Jack")
+    p.add_argument("--head", action="store_true", help="demo with the DogFaceNet projection head")
+    p.add_argument("--jacks", type=int, default=1, help="repeat the demo with N different dogs")
+    p.add_argument("--others", type=int, default=40)
     args = p.parse_args(argv)
     if args.demo:
-        with tempfile.TemporaryDirectory() as tmp:
-            r = demo(Path(tmp), Path(args.dogs))
-        print(r)
+        r = demo_many(
+            Path(args.dogs),
+            jacks=args.jacks,
+            others=args.others,
+            head=HEAD if args.head else None,
+            verbose=args.jacks == 1,
+        )
+        print(
+            f"Jack found {r.jack_found}/{r.jack_visits}, "
+            f"other dogs taken for Jack {r.others_called_jack}/{r.other_visits}"
+        )
         return 0
     if not args.source:
         p.error("--source is required (or --demo)")
