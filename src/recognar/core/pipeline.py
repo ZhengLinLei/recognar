@@ -20,6 +20,7 @@ from recognar.core.interfaces import (
     OutputSink,
     PoseSource,
 )
+from recognar.core.timing import StageStats, StageTimer
 from recognar.core.types import EventType, Frame, IdentityEvent
 
 log = logging.getLogger(__name__)
@@ -63,6 +64,7 @@ class Pipeline:
             reappear_after_s=config.resolver.reappear_after_s,
         )
         self.stats = PipelineStats()
+        self.timer = StageTimer()
         self._last_timestamp: float | None = None
 
     def step(self, frame: Frame) -> list[IdentityEvent]:
@@ -74,19 +76,37 @@ class Pipeline:
             )
         self._last_timestamp = frame.timestamp
 
-        detections = [
-            d for d in self.detector.detect(frame) if self.config.policy_for(d.cls) is not None
-        ]
-        pose = self.pose_source.pose_at(frame.timestamp) if self.pose_source else None
-        result = self.resolver.resolve(frame, pose, detections)
-        events = self.emitter.update(result.observations, frame.timestamp)
-        events.extend(result.events)
+        timer = self.timer
+        start = time.perf_counter()
+        with timer.stage("detect"):
+            detections = [
+                d for d in self.detector.detect(frame) if self.config.policy_for(d.cls) is not None
+            ]
+        with timer.stage("pose"):
+            pose = self.pose_source.pose_at(frame.timestamp) if self.pose_source else None
+        with timer.stage("resolve"):
+            result = self.resolver.resolve(frame, pose, detections)
+        with timer.stage("emit"):
+            events = self.emitter.update(result.observations, frame.timestamp)
+            events.extend(result.events)
 
         self.stats.frames += 1
         self.stats.detections += len(detections)
         self.stats.observations += len(result.observations)
-        self.publish(events)
+        with timer.stage("publish"):
+            self.publish(events)
+        timer.add("frame", time.perf_counter() - start)
         return events
+
+    def profile(self) -> dict[str, StageStats]:
+        """Latency per stage: pipeline stages (``frame`` = whole step) plus the resolver's
+        own (``resolve/...``: embedding per model, gallery queries, spatial) if it keeps a
+        ``timer``."""
+        out = dict(self.timer.summary())
+        inner = getattr(self.resolver, "timer", None)
+        if isinstance(inner, StageTimer):
+            out.update({f"resolve/{k}": v for k, v in inner.summary().items()})
+        return out
 
     def finish(self, timestamp: float | None = None) -> list[IdentityEvent]:
         """End of a stream: report every still-visible identity as LOST (published and

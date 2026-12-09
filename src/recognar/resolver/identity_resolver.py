@@ -33,6 +33,7 @@ import numpy as np
 
 from recognar.core.config import ClassPolicy, RecognarConfig, ScoreCalibration
 from recognar.core.interfaces import Embedder, Gallery, LandmarkMap
+from recognar.core.timing import StageTimer
 from recognar.core.types import (
     Detection,
     Domain,
@@ -45,6 +46,7 @@ from recognar.core.types import (
     Pose,
     ResolverResult,
 )
+from recognar.privacy.retention import SECONDS_PER_DAY
 from recognar.resolver.fusion import (
     FusedScore,
     ModalityEvidence,
@@ -74,6 +76,9 @@ def _covered_fraction(boxes: Sequence[np.ndarray]) -> list[float]:
     np.fill_diagonal(inter, 0.0)
     area = np.maximum((b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1]), 1e-9)
     return [float(v) for v in (inter.max(axis=1) / area)]
+
+
+RETENTION_CHECK_S = 3600.0
 
 
 class PersistentResolver:
@@ -138,14 +143,43 @@ class PersistentResolver:
                 f"calibrated (reject {cal.reject}, accept {cal.accept})" if cal else "raw scores",
             )
 
+        self.timer = StageTimer()
+        """Latency of the resolver's own stages (``Pipeline.profile`` reports them)."""
+
         self._tracks: dict[TrackKey, TrackState] = {}
         self._created: set[str] = set()
         """Gids created during this run (``is_new`` for the event emitter)."""
 
         self._landmark_first: dict[str, float] = {}
+        self._last_retention: float | None = None
         self._warned_no_pose = False
 
     # --- IdentityResolver ----------------------------------------------------------------
+
+    def _apply_retention(self, t: float) -> None:
+        """``gallery.retention_days``: forget non-enrolled identities not seen within the
+        window, at the first frame and then every ``RETENTION_CHECK_S`` of robot time.
+        Timestamps going backwards (a recording starting at 0) never delete anything."""
+        if self.gallery is None or self.config.gallery.retention_days is None:
+            return
+        if self._last_retention is not None and t - self._last_retention < RETENTION_CHECK_S:
+            return
+        self._last_retention = t
+        live = {tr.gid for tr in self._tracks.values() if tr.gid is not None}
+        cutoff = t - self.config.gallery.retention_days * SECONDS_PER_DAY
+        stale = [
+            r.gid
+            for r in self.gallery.list()
+            if not r.enrolled and r.last_seen < cutoff and r.gid not in live
+        ]
+        for gid in stale:
+            self.gallery.delete(gid)
+        if stale:
+            log.info(
+                "retention: forgot %d identities not seen for %d days",
+                len(stale),
+                self.config.gallery.retention_days,
+            )
 
     def resolve(
         self,
@@ -153,6 +187,7 @@ class PersistentResolver:
         pose: Pose | None,
         detections: Sequence[Detection],
     ) -> ResolverResult:
+        self._apply_retention(frame.timestamp)
         dynamic: list[Detection] = []
         static: list[Detection] = []
         for det in detections:
@@ -222,6 +257,15 @@ class PersistentResolver:
             if (tr.gid is None or tr.frames_since_verify >= self.cfg.reverify_every_n_frames)
             and id(det) in clear
         ]
+        budget = self.cfg.max_embeddings_per_frame
+        if budget is not None and len(need) > budget:
+            # Undecided tracks with the least evidence first, then overdue re-verifications.
+            need.sort(
+                key=lambda td: (
+                    (0, td[0].observed) if td[0].gid is None else (1, -td[0].frames_since_verify)
+                )
+            )
+            need = need[:budget]
         embeddings = self._embed(frame, need)
 
         for (track, _det), embs in zip(need, embeddings, strict=True):
@@ -260,7 +304,8 @@ class PersistentResolver:
             idx = by_embedder.get(id(embedder))
             if not idx:
                 continue
-            results = embedder.embed(frame, [need[i][1] for i in idx])
+            with self.timer.stage(f"embed:{embedder.model_name}"):
+                results = embedder.embed(frame, [need[i][1] for i in idx])
             for i, e in zip(idx, results, strict=True):
                 if e is not None:
                     out[i].append(e)
@@ -270,8 +315,7 @@ class PersistentResolver:
         assert self.gallery is not None
         k = self.cfg.query_k
         evidence = [
-            ModalityEvidence(e, self._calibrated(e, self.gallery.query(e, k=k, domain=domain)))
-            for e in embs
+            ModalityEvidence(e, self._calibrated(e, self._query(e, k, domain))) for e in embs
         ]
         return fuse(
             evidence,
@@ -279,6 +323,11 @@ class PersistentResolver:
             age_s=lambda gid: self._age(gid, t),
             body_half_life_s=self.cfg.body_half_life_s,
         )
+
+    def _query(self, emb: Embedding, k: int, domain: Domain) -> list[GalleryMatch]:
+        assert self.gallery is not None
+        with self.timer.stage("gallery_query"):
+            return self.gallery.query(emb, k=k, domain=domain)
 
     def _calibration(self, model_name: str) -> ScoreCalibration | None:
         if model_name not in self._calibration_cache:
@@ -449,7 +498,8 @@ class PersistentResolver:
         if detections and pose is None and not self._warned_no_pose:
             log.warning("static/semi-static detections but no pose: they cannot be identified")
             self._warned_no_pose = True
-        result = self.spatial.process(frame, pose, detections)
+        with self.timer.stage("spatial"):
+            result = self.spatial.process(frame, pose, detections)
         observations: list[IdentityObservation] = []
         for det, point, asg in zip(detections, result.points, result.assignments, strict=True):
             if asg is None or asg.gid is None:

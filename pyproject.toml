@@ -4,12 +4,27 @@ build-backend = "hatchling.build"
 
 [project]
 name = "recognar"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Persistent identity layer on top of YOLO for robots: same physical object, same ID, across time."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Zheng Lin Lei" }]
+keywords = ["robotics", "re-identification", "yolo", "tracking", "ros2", "slam"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Typing :: Typed",
+]
 dependencies = [
     "numpy>=1.26",
     "pydantic>=2.7",
@@ -39,8 +54,15 @@ dev = [
 [project.scripts]
 recognar = "recognar.cli:main"
 
+[tool.hatch.version]
+path = "src/recognar/__init__.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/recognar"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/recognar", "configs", "examples", "tests", "docs", "README.md", "PRIVACY.md", "LICENSE", "NOTICE"]
+exclude = ["tests/fixtures/*.avi", "tests/fixtures/*.mp4"]
 
 [tool.ruff]
 line-length = 100

@@ -42,13 +42,24 @@ Runnable examples with demos and measured results: [`examples/`](examples/README
 
 ## Status
 
-E0–E4 are done: contracts, the end-to-end pipeline, every module (gallery, spatial map,
-person / pet / generic embedders, outputs incl. MQTT, WebSocket and ROS 2, evaluation), the
-persistent identity resolver with per-model score calibration, and the four scenarios with
-runnable demos. Measured with real models on public datasets: faces (YuNet + SFace, LFW
-98.9 %), dogs (DINOv2, DogFaceNet rank-1 88 %); see `examples/README.md` for the scenario
-results. Not done yet: field tests on a robot camera, a body/clothing re-ID model (OSNet
-weights), a fire detector, running the ROS 2 node on ROS, edge deployment (E5).
+Version 0.1.0. E0–E5 are done: contracts, the end-to-end pipeline, every module (gallery,
+spatial map, person / pet / generic embedders, outputs incl. MQTT, WebSocket and ROS 2,
+evaluation), the persistent identity resolver with per-model score calibration, the four
+scenarios with runnable demos, and edge / hardening work (per-stage profiling, real-time
+frame dropping, embedding budget, ONNX export, retention, access and erasure commands).
+Measured with real models on public datasets: faces (YuNet + SFace, LFW 98.9 %), dogs
+(DINOv2, DogFaceNet rank-1 88 %); see `examples/README.md` for the scenario results.
+
+Not done yet: field tests on a robot camera, measurements on a Jetson, a body / clothing
+re-ID model (OSNet weights), a fire detector, running the ROS 2 node on ROS.
+
+## Documentation
+
+* [`docs/API.md`](docs/API.md): Python facade, events, configuration, CLI, versioning.
+* [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): profiling, real-time operation, model export, Jetson.
+* [`PRIVACY.md`](PRIVACY.md): what is stored, encryption, retention, access and erasure.
+* [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/modules/`](docs/modules/): internals.
+* [`examples/`](examples/README.md): the four scenarios.
 
 ## Development
 

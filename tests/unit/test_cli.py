@@ -140,3 +140,59 @@ def test_enroll(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main([*args, photos[0]]) == 0
     assert "added samples to 'Jack'" in capsys.readouterr().out
     assert cli.main([*args[:-1], "cat", photos[0]]) == 1  # class not in the config
+
+
+def test_run_realtime_and_profile(
+    synthetic_video: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli, "build_detector", lambda cfg: _SquareDetector())
+    config = tmp_path / "c.yaml"
+    config.write_text(
+        f"gallery: {{path: {tmp_path / 'g.db'}}}\n"
+        "classes:\n  person: {mobility: dynamic, domain: person}\n"
+    )
+    args = ["run", "--source", str(synthetic_video), "--config", str(config), "--output", "-"]
+    assert cli.main([*args, "--realtime", "--profile"]) == 0
+    err = capsys.readouterr().err
+    assert "real time: 10 frames read" in err
+    assert "stage" in err and "detect" in err and "frame" in err
+
+
+def test_gallery_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from recognar.core.config import GalleryConfig  # noqa: PLC0415
+    from recognar.core.types import Domain  # noqa: PLC0415
+    from recognar.gallery.sqlite_gallery import SqliteGallery  # noqa: PLC0415
+
+    db = tmp_path / "g.db"
+    g = SqliteGallery(GalleryConfig(path=db))
+    stale = g.create_identity(Domain.PERSON, 0.0)
+    ana = g.create_identity(Domain.PERSON, 0.0, label="Ana", enrolled=True)
+    keep = g.create_identity(Domain.PET, 0.0)
+    g.update(keep, last_seen=1e6)
+    g.close()
+    config = tmp_path / "c.yaml"
+    config.write_text(f"gallery: {{path: {db}}}\n")
+    base = ["gallery", "--config", str(config)]
+
+    assert cli.main([*base, "list"]) == 0
+    out = capsys.readouterr()
+    assert all(gid in out.out for gid in (stale, ana, keep)) and "3 identities" in out.err
+    assert cli.main([*base, "list", "--enrolled"]) == 0
+    assert capsys.readouterr().out.count("\n") == 1
+
+    assert cli.main([*base, "purge", "--days", "1", "--now", str(1e6)]) == 0
+    assert "forgot 1" in capsys.readouterr().out
+    assert cli.main([*base, "delete", "--label", "Ana"]) == 0
+    assert f"deleted {ana}" in capsys.readouterr().out
+    assert cli.main([*base, "delete", "per-nope"]) == 1
+    assert cli.main([*base, "purge"]) == 1  # no --days and no retention_days
+
+    g = SqliteGallery(GalleryConfig(path=db))
+    assert [r.gid for r in g.list()] == [keep]
+    g.close()
+    missing = tmp_path / "m.yaml"
+    missing.write_text(f"gallery: {{path: {tmp_path / 'none.db'}}}\n")
+    assert cli.main(["gallery", "--config", str(missing), "list"]) == 1

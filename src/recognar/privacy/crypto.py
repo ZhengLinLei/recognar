@@ -24,7 +24,7 @@ NONCE_SIZE = 12
 _VALID_KEY_SIZES = (16, 24, 32)
 
 
-class EncryptionError(RuntimeError):
+class EncryptionError(ValueError):
     """Raised for missing / invalid keys or data that fails authentication."""
 
 

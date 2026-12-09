@@ -362,3 +362,40 @@ def test_builder_passes_embedder_calibration(tmp_path: Path) -> None:
     assert isinstance(r, PersistentResolver)
     assert r._calibration(r.embedders[0].model_name) == ScoreCalibration(accept=0.95, reject=0.85)
     r.close()
+
+
+def test_embedding_budget_prioritises_undecided_tracks(gallery: InMemoryGallery) -> None:
+    emb = CodeEmbedder()
+    seen: list[int] = []
+    original = emb.embed
+
+    def spy(frame: Frame, detections: Sequence[Detection]) -> list[Embedding | None]:
+        seen.append(len(detections))
+        return original(frame, detections)
+
+    emb.embed = spy  # type: ignore[method-assign]
+    r = PersistentResolver(config(max_embeddings_per_frame=2), [emb], gallery)
+    crowd = [det(c, c, y=100.0 * c) for c in range(1, 6)]  # five people, no overlap
+    out = run(r, [(0.1 * k, crowd) for k in range(12)])
+    assert max(seen) <= 2
+    assert len({o.gid for o in out[-1]}) == 5  # everyone is identified, just later
+
+
+def test_retention_forgets_stale_unenrolled_identities(tmp_path: Path) -> None:
+    gallery = InMemoryGallery()
+    old = gallery.create_identity(Domain.PERSON, 0.0)
+    named = gallery.create_identity(Domain.PERSON, 0.0, label="Ana", enrolled=True)
+    recent = gallery.create_identity(Domain.PERSON, 0.0)
+    gallery.update(recent, last_seen=9 * 86400.0)
+    cfg = config().model_copy(
+        update={"gallery": config().gallery.model_copy(update={"retention_days": 7})}
+    )
+    r = PersistentResolver(cfg, [CodeEmbedder()], gallery)
+    r.resolve(frame(10 * 86400.0), None, [])
+    assert {x.gid for x in gallery.list()} == {named, recent}
+    assert old not in {x.gid for x in gallery.list()}
+    # A recording starting at t=0 never deletes anything.
+    gallery2 = InMemoryGallery()
+    gallery2.create_identity(Domain.PERSON, 5000.0)
+    PersistentResolver(cfg, [CodeEmbedder()], gallery2).resolve(frame(0.0), None, [])
+    assert len(gallery2.list()) == 1

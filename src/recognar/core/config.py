@@ -175,6 +175,11 @@ class ResolverConfig(_Strict):
     more than this fraction of its box is covered by another detection: its crop shows
     someone else too."""
 
+    max_embeddings_per_frame: PositiveInt | None = None
+    """Latency budget: at most this many tracks are embedded per frame (undecided tracks
+    with the least evidence first, then the most overdue re-verifications); the rest wait
+    for a later frame. None = no limit."""
+
     score_calibration: dict[str, ScoreCalibration] = Field(default_factory=dict)
     """Per-model calibration, keyed by embedding ``model_name`` or a prefix of it (e.g.
     ``face_recognition_sface``). Models without one are used raw. ``embedders[].calibration``

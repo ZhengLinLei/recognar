@@ -5,13 +5,14 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from pydantic import ValidationError
 
 from recognar import __version__
 from recognar.core.config import RecognarConfig, SinkConfig, load_config
-from recognar.core.interfaces import Detector
+from recognar.core.interfaces import Detector, Gallery
+from recognar.core.timing import StageStats
 
 
 def _load(path: str) -> RecognarConfig | None:
@@ -91,9 +92,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    live = None
+    if args.realtime:
+        from recognar.sources.realtime import LatestFrameSource  # noqa: PLC0415
+
+        live = LatestFrameSource(source, pace=not args.source.isdigit())
     pipeline = Pipeline(cfg, build_detector(cfg), resolver, sinks, pose_source=pose_source)
     try:
-        stats = pipeline.run(source)
+        stats = pipeline.run(live if live is not None else source)
     except KeyboardInterrupt:
         stats = pipeline.stats
     finally:
@@ -105,7 +111,25 @@ def _cmd_run(args: argparse.Namespace) -> int:
         f"events: {counts or 'none'}",
         file=sys.stderr,
     )
+    if live is not None:
+        print(f"real time: {live.read} frames read, {live.dropped} dropped", file=sys.stderr)
+    if args.profile:
+        print(format_profile(pipeline.profile()), file=sys.stderr)
     return 0
+
+
+def format_profile(profile: Mapping[str, StageStats]) -> str:
+    """Latency table: one row per stage, slowest mean first."""
+    rows = sorted(profile.items(), key=lambda kv: -kv[1].mean_ms)
+    width = max((len(k) for k in profile), default=5)
+    head = f"{'calls':>7}  {'mean':>8}  {'p50':>8}  {'p95':>8}  {'max':>8}  (ms)"
+    lines = [f"{'stage':<{width}}  {head}"]
+    lines += [
+        f"{name:<{width}}  {s.calls:>7}  {s.mean_ms:>8.2f}  {s.p50_ms:>8.2f}  {s.p95_ms:>8.2f}  "
+        f"{s.max_ms:>8.2f}"
+        for name, s in rows
+    ]
+    return "\n".join(lines)
 
 
 def _cmd_enroll(args: argparse.Namespace) -> int:
@@ -137,6 +161,92 @@ def _cmd_enroll(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_export(args: argparse.Namespace) -> int:
+    from recognar.export import export_timm, export_yolo  # noqa: PLC0415
+
+    try:
+        if args.target == "timm":
+            r = export_timm(args.arch, args.weights, args.out, img_size=args.img_size)
+            print(f"wrote {r.path}")
+            if r.min_cosine is not None:
+                print(
+                    f"check vs PyTorch: min cosine {r.min_cosine:.6f}; CPU ms/img torch "
+                    f"{r.torch_ms:.1f}, onnxruntime {r.onnx_ms:.1f}"
+                )
+                if r.min_cosine < 0.999:
+                    print("warning: ONNX output differs from PyTorch", file=sys.stderr)
+                    return 1
+        else:
+            print(f"wrote {export_yolo(args.model, args.format, imgsz=args.imgsz, half=args.half)}")
+    except (OSError, ValueError, ImportError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cmd_gallery(args: argparse.Namespace) -> int:
+    """Inspect and manage stored identities (right of access / erasure)."""
+    from recognar.gallery.sqlite_gallery import SqliteGallery  # noqa: PLC0415
+
+    cfg = _load(args.config)
+    if cfg is None:
+        return 1
+    if not cfg.gallery.path.is_file():
+        print(f"error: no gallery at {cfg.gallery.path}", file=sys.stderr)
+        return 1
+    try:
+        gallery = SqliteGallery(cfg.gallery)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    action = {"list": _gallery_list, "delete": _gallery_delete, "purge": _gallery_purge}
+    try:
+        return action[args.action](gallery, cfg, args)
+    finally:
+        gallery.close()
+
+
+def _gallery_list(gallery: Gallery, cfg: RecognarConfig, args: argparse.Namespace) -> int:
+    records = [r for r in gallery.list() if r.enrolled or not args.enrolled]
+    for r in records:
+        kind = "enrolled" if r.enrolled else "auto"
+        print(
+            f"{r.gid}  {r.domain.value:<6}  {kind:<8}  {r.label or '-':<16}  "
+            f"samples={r.num_prototypes:<3}  last_seen={r.last_seen:.0f}"
+        )
+    print(f"{len(records)} identities in {cfg.gallery.path}", file=sys.stderr)
+    return 0
+
+
+def _gallery_delete(gallery: Gallery, cfg: RecognarConfig, args: argparse.Namespace) -> int:
+    targets = list(args.gids)
+    if args.label:
+        targets += [r.gid for r in gallery.list() if r.label == args.label]
+    missing = [g for g in targets if gallery.get(g) is None]
+    if missing or not targets:
+        print(f"error: unknown identity {missing or '(none given)'}", file=sys.stderr)
+        return 1
+    for gid in targets:
+        gallery.delete(gid)
+        print(f"deleted {gid} (embeddings erased)")
+    return 0
+
+
+def _gallery_purge(gallery: Gallery, cfg: RecognarConfig, args: argparse.Namespace) -> int:
+    import time  # noqa: PLC0415
+
+    from recognar.privacy.retention import purge_stale  # noqa: PLC0415
+
+    days = args.days or cfg.gallery.retention_days
+    if days is None:
+        print("error: pass --days or set gallery.retention_days", file=sys.stderr)
+        return 1
+    now = time.time() if args.now is None else args.now
+    gids = purge_stale(gallery, now, float(days))
+    print(f"forgot {len(gids)} non-enrolled identities not seen for {days} days")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="recognar")
     parser.add_argument("--version", action="version", version=f"recognar {__version__}")
@@ -158,6 +268,15 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--pose", help="camera/robot poses: TUM trajectory (rtabmap, odometry) or GPS CSV"
     )
+    run.add_argument(
+        "--profile", action="store_true", help="print the latency of every stage at the end"
+    )
+    run.add_argument(
+        "--realtime",
+        action="store_true",
+        help="always process the newest frame and drop older ones (a video file is replayed "
+        "at its own frame rate)",
+    )
     run.set_defaults(func=_cmd_run)
 
     enr = sub.add_parser("enroll", help="enrol a named identity from reference photos")
@@ -166,6 +285,35 @@ def build_parser() -> argparse.ArgumentParser:
     enr.add_argument("--class", dest="cls", required=True, help="detector class, e.g. dog")
     enr.add_argument("photos", nargs="+", help="photos showing only that subject")
     enr.set_defaults(func=_cmd_enroll)
+
+    gal = sub.add_parser("gallery", help="list / delete stored identities, apply retention")
+    gal.add_argument("--config", default="configs/default.yaml")
+    actions = gal.add_subparsers(dest="action", required=True)
+    gl = actions.add_parser("list", help="every stored identity (no biometric data shown)")
+    gl.add_argument("--enrolled", action="store_true", help="only enrolled (named) identities")
+    gd = actions.add_parser("delete", help="erase identities and all their embeddings")
+    gd.add_argument("gids", nargs="*")
+    gd.add_argument("--label", help="also delete every identity with this label")
+    gp = actions.add_parser("purge", help="forget non-enrolled identities not seen recently")
+    gp.add_argument("--days", type=int, help="default: gallery.retention_days")
+    gp.add_argument(
+        "--now", type=float, help="current time on the robot clock (default: system time)"
+    )
+    gal.set_defaults(func=_cmd_gallery)
+
+    exp = sub.add_parser("export", help="export models for the robot (ONNX / TensorRT)")
+    targets = exp.add_subparsers(dest="target", required=True)
+    tm = targets.add_parser("timm", help="timm backbone (e.g. DINOv2) -> ONNX, checked vs torch")
+    tm.add_argument("--arch", required=True, help="e.g. vit_small_patch14_dinov2.lvd142m")
+    tm.add_argument("--weights", required=True, help="local .safetensors / checkpoint")
+    tm.add_argument("--out", required=True)
+    tm.add_argument("--img-size", type=int, default=224)
+    yo = targets.add_parser("yolo", help="Ultralytics detector -> onnx / engine (TensorRT)")
+    yo.add_argument("--model", required=True)
+    yo.add_argument("--format", default="onnx", help="onnx, engine (on the device), openvino")
+    yo.add_argument("--imgsz", type=int, default=640)
+    yo.add_argument("--half", action="store_true")
+    exp.set_defaults(func=_cmd_export)
     return parser
 
 
