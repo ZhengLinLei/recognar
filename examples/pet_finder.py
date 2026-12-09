@@ -144,7 +144,9 @@ def demo(
         app.on(EventType.ENROLLED_MATCH, finder)
         app.run(FrameList(iter(frames)))
 
-    found = {which[e.timestamp] for e in finder.sightings if e.timestamp in which}
+    found = {
+        which[e.observation.timestamp] for e in finder.sightings if e.observation.timestamp in which
+    }
     jack_idx = {i for i, v in enumerate(visits) if v.who == "jack"}
     return DemoResult(
         len(jack_idx), len(found & jack_idx), len(visits) - len(jack_idx), len(found - jack_idx)

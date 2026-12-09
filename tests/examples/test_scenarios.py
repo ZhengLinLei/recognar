@@ -77,7 +77,7 @@ DINO = ROOT / "weights/dinov2_vits14.safetensors"
 def test_pet_finder_on_dogfacenet() -> None:
     # 8 held-out dogs play Jack in turn (88 visits of Jack, 480 of other dogs).
     r = pet_finder.demo_many(DOGS, jacks=8, others=60)
-    assert r.jack_found >= 0.7 * r.jack_visits  # measured 67/88
+    assert r.jack_found >= 0.7 * r.jack_visits  # measured 65/88
     assert r.others_called_jack <= 0.01 * r.other_visits  # measured 3/480
 
 
@@ -88,5 +88,5 @@ def test_pet_finder_on_dogfacenet() -> None:
 )
 def test_pet_finder_with_dogfacenet_head() -> None:
     r = pet_finder.demo_many(DOGS, jacks=8, others=60, head=pet_finder.HEAD)
-    assert r.jack_found >= 0.88 * r.jack_visits  # measured 82/88
+    assert r.jack_found >= 0.88 * r.jack_visits  # measured 81/88
     assert r.others_called_jack <= 0.015 * r.other_visits  # measured 4/480

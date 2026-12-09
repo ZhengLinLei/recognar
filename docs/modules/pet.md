@@ -154,7 +154,7 @@ few seconds on CPU. On the 465 held-out dogs:
 | rank-1 / mAP | 0.925 / 0.786 | 0.934 / 0.827 |
 | FRR at FAR 0.1 % (one pair) | 49 % | 33 % |
 | Calibration (accept / reject) | 0.72 / 0.38 | 0.465 / 0.095 |
-| Pet-finder demo, 8 dogs as Jack: Jack found | 67 / 88 | 82 / 88 |
+| Pet-finder demo, 8 dogs as Jack: Jack found | 65 / 88 | 81 / 88 |
 | other dogs taken for Jack | 3 / 480 | 4 / 480 |
 
 Use it with `projection_path` in the `pet_timm` / `pet_onnx` options, a new `model_name`

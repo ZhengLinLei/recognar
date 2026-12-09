@@ -50,8 +50,8 @@ frame dropping, embedding budget, ONNX export, retention, access and erasure com
 Measured with real models on public datasets: faces (YuNet + SFace, LFW 98.9 %), dogs
 (DINOv2, DogFaceNet rank-1 88 %); see `examples/README.md` for the scenario results.
 
-Not done yet: field tests on a robot camera, measurements on a Jetson, a body / clothing
-re-ID model (OSNet weights), a fire detector, running the ROS 2 node on ROS.
+Not done yet (see [`ROADMAP.md`](ROADMAP.md)): field tests on a robot camera, measurements
+on a Jetson, a body / clothing re-ID model, a fire detector, running the ROS 2 node on ROS.
 
 ## Documentation
 

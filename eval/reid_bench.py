@@ -1,4 +1,4 @@
-"""Alias so ``python -m eval.reid_bench --domain person`` (the PLAN.md command) works;
+"""Alias so ``python -m eval.reid_bench --domain person`` (the documented command) works;
 see ``eval.runners.reid_bench``."""
 
 from __future__ import annotations

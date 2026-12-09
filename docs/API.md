@@ -66,7 +66,7 @@ errors; `recognar config-check FILE`). Sections:
 |---|---|
 | `detector` | `model`, `conf`, `iou`, `tracker`, `device`, `image_size` |
 | `classes` / `default_policy` | per class: `mobility` (static / semi_static / dynamic), `domain`, `modalities`, `radius_m`, `min_observations`, `lifecycle` |
-| `resolver` | `persistent`, `accept_threshold` / `reject_threshold` (shared decision scale), `confirm_frames`, `max_pending_frames`, `reverify_every_n_frames`, `max_embeddings_per_frame`, `lost_after_s`, `reappear_after_s`, `modality_weights`, `score_calibration`, ... |
+| `resolver` | `persistent`, `accept_threshold` / `reject_threshold` (shared decision scale), `confirm_frames`, `max_pending_frames`, `decide_on_loss`, `reverify_every_n_frames`, `max_embeddings_per_frame`, `lost_after_s`, `reappear_after_s`, `modality_weights`, `score_calibration`, ... |
 | `embedders` | list of `{kind, options, calibration: {accept, reject}}`; kinds `face_onnx`, `body_onnx`, `pet_onnx`, `pet_timm`, `generic_hist` or `"module:callable"` |
 | `gallery` | `path`, `encrypt`, `key_env`, `retention_days`, `max_prototypes_per_identity`, `min_quality` |
 | `spatial` | `frame_id`, `depth_sources`, `max_range_m`, `camera_height_m`, `geo_origin`, `map_path` |

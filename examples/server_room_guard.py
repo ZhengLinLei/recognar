@@ -126,8 +126,8 @@ def demo(workdir: Path, lfw: Path, *, strangers: int = 30, verbose: bool = True)
         app.on([EventType.UNKNOWN_PRESENT, EventType.ENROLLED_MATCH], guard)
         app.run(FrameList(iter(frames)))
 
-    alerted = {which[e.timestamp] for e in guard.alerts}
-    labelled = {which[e.timestamp] for e in guard.authorised}
+    alerted = {which[e.observation.timestamp] for e in guard.alerts}
+    labelled = {which[e.observation.timestamp] for e in guard.authorised}
     owner_idx = {i for i, v in enumerate(visits) if v.who == "owner"}
     return DemoResult(
         authorised_visits=len(owner_idx),

@@ -11,7 +11,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from recognar.core.config import ClassPolicy
-from recognar.core.types import Embedding, IdentityRecord
+from recognar.core.types import Detection, Embedding, IdentityRecord
 
 TrackKey = tuple[str, int]
 """(camera_id, track_id)."""
@@ -52,6 +52,9 @@ class TrackState:
 
     frames_since_verify: int = 0
     verify_failures: int = 0
+
+    last_detection: Detection | None = None
+    """Most recent detection of this track (reported if it is decided after it left)."""
 
     def mean_score(self, gid: str) -> float:
         """Average fused score of ``gid`` over observed frames (absent frames count 0)."""

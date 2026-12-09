@@ -12,15 +12,17 @@ For every frame it turns tracked detections into persistent identities:
   2. After ``confirm_frames`` observed frames the track is decided: mean score of the best
      candidate >= ``accept_threshold`` -> that identity; < ``reject_threshold`` -> a new
      identity; in between -> keep collecting evidence, and after ``max_pending_frames`` a
-     new identity (a false merge is worse than a split).
+     new identity (a false merge is worse than a split). A track that leaves while still
+     undecided is decided the same way once gone ``lost_after_s`` (``decide_on_loss``) and
+     reported with its last detection, so short visits are never silently dropped.
   3. Tracks decided in the same frame are assigned jointly (Hungarian) and never to a gid
      already held by another live track, so two people visible together never share a gid.
   4. Confirmed tracks are re-verified every ``reverify_every_n_frames``; a track whose own
      gid keeps scoring below ``reject_threshold`` (a tracker id switch) is re-identified
      from scratch. Good verification samples refresh the gallery.
 
-Undecided tracks produce no observation, so single-frame false detections never become
-identities and clients only ever see decided gids.
+Undecided tracks produce no observation, so detections seen for fewer than
+``confirm_frames`` frames never become identities and clients only ever see decided gids.
 """
 
 from __future__ import annotations
@@ -200,6 +202,8 @@ class PersistentResolver:
         events: list[IdentityEvent] = []
         if dynamic:
             observations.extend(self._resolve_dynamic(frame, dynamic))
+        if self.cfg.decide_on_loss:
+            observations.extend(self._decide_departed(frame))
         if self.spatial is not None:
             obs, evs = self._resolve_static(frame, pose, static)
             observations.extend(obs)
@@ -240,6 +244,7 @@ class PersistentResolver:
                 track = TrackState(key, det.cls, policy, first_seen=t, last_seen=t)
                 self._tracks[key] = track
             track.last_seen = t
+            track.last_detection = det
             track.frames += 1
             if track.gid is not None:
                 track.frames_since_verify += 1
@@ -285,6 +290,30 @@ class PersistentResolver:
         for track, det in active:
             if track.gid is not None:
                 out.append(self._observation(track, det, frame))
+        return out
+
+    def _decide_departed(self, frame: Frame) -> list[IdentityObservation]:
+        """Decide undecided tracks that left (see ``ResolverConfig.decide_on_loss``); one
+        observation each, at the time and place they were last seen."""
+        t = frame.timestamp
+        gone_after = min(self.cfg.lost_after_s, self.cfg.track_ttl_s)
+        departed = [
+            tr
+            for tr in self._tracks.values()
+            if tr.gid is None
+            and tr.frames >= self.cfg.confirm_frames
+            and tr.last_detection is not None
+            and t - tr.last_seen >= gone_after
+        ]
+        if not departed:
+            return []
+        self._decide(departed, t, force=True)
+        out = []
+        for tr in departed:
+            assert tr.last_detection is not None
+            log.debug("track %s decided after leaving -> %s", tr.key, tr.gid)
+            last = Frame(frame.image, tr.last_seen, camera_id=tr.key[0])
+            out.append(self._observation(tr, tr.last_detection, last))
         return out
 
     def _embedders_for(self, policy: ClassPolicy, cls: str) -> list[Embedder]:
@@ -378,12 +407,14 @@ class PersistentResolver:
             and t - tr.last_seen <= self.cfg.lost_after_s
         }
 
-    def _decide(self, tracks: Sequence[TrackState], t: float) -> None:
+    def _decide(self, tracks: Sequence[TrackState], t: float, *, force: bool = False) -> None:
+        """``force``: every track gets an identity now (ambiguous ones a new one)."""
         accept, reject = self.cfg.accept_threshold, self.cfg.reject_threshold
         timed_out = {
             id(tr)
             for tr in tracks
-            if tr.frames >= self.cfg.max_pending_frames
+            if force
+            or tr.frames >= self.cfg.max_pending_frames
             or not self._embedders_for(tr.policy, tr.cls)
         }
 

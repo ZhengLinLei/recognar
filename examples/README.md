@@ -6,8 +6,8 @@ from the repository root as modules (`python -m examples.<name>`).
 
 | Example | What it shows | Demo needs | Demo result (2026-12-09) |
 |---|---|---|---|
-| `server_room_guard` | One enrolled person is authorised; anyone else raises `UNKNOWN_PRESENT` | `data/lfw` + YuNet/SFace weights | 10/10 visits of the operator recognised, 30/30 strangers alerted, 0 false alarms, 0 false accepts (`max_pending_frames: 5`, so quick passers-by are reported too) |
-| `pet_finder` | "Jack" enrolled from photos, found among other dogs (`ENROLLED_MATCH`) | DogFaceNet + DINOv2 weights | 8 held-out dogs as Jack in turn: 67/88 visits of Jack found, 3/480 other dogs taken for Jack; with the DogFaceNet projection head (`--head`) 82/88 and 4/480 |
+| `server_room_guard` | One enrolled person is authorised; anyone else raises `UNKNOWN_PRESENT` | `data/lfw` + YuNet/SFace weights | 10/10 visits of the operator recognised, 30/30 strangers alerted, 0 false alarms, 0 false accepts (each visit lasts 1.2 s: strangers who leave before the resolver is sure are reported when they leave, `decide_on_loss`) |
+| `pet_finder` | "Jack" enrolled from photos, found among other dogs (`ENROLLED_MATCH`) | DogFaceNet + DINOv2 weights | 8 held-out dogs as Jack in turn: 65/88 visits of Jack found, 3/480 other dogs taken for Jack; with the DogFaceNet projection head (`--head`) 81/88 and 4/480 |
 | `fire_patrol` | Semi-static fires from a GPS drone: same fire next day = same gid; new fires; extinguished fires become `not_seen` | nothing (synthetic) | 3/3 fires correct over two days with a restart; positions within 1 m |
 | `street_landmarks` | Static landmarks with SLAM odometry: same traffic light = same gid every lap | nothing (synthetic) | 11/11 landmarks keep one gid over 3 laps with odometry drift and a restart; none merged (two lights 2.5 m apart) |
 

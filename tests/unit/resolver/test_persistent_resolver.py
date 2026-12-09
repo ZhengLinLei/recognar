@@ -176,17 +176,18 @@ def test_tracker_id_switch_is_detected(gallery: InMemoryGallery) -> None:
     assert out[-1] == {b}
 
 
-def test_ambiguous_track_becomes_new_identity_after_timeout(gallery: InMemoryGallery) -> None:
-    class Halfway(CodeEmbedder):
-        def embed(self, frame: Frame, detections: Sequence[Detection]) -> list[Embedding | None]:
-            # Code 1 -> appearance 1; code 9 -> cosine ~0.55 with it (between the thresholds).
-            out: list[Embedding | None] = []
-            for d in detections:
-                code = int(d.bbox_xyxy[0]) // 1000
-                vec = appearance(1) if code == 1 else appearance(1) + 2.0 * appearance(99)
-                out.append(Embedding.from_raw(vec, self.model_name, self.modality))
-            return out
+class Halfway(CodeEmbedder):
+    def embed(self, frame: Frame, detections: Sequence[Detection]) -> list[Embedding | None]:
+        # Code 1 -> appearance 1; code 9 -> cosine ~0.55 with it (between the thresholds).
+        out: list[Embedding | None] = []
+        for d in detections:
+            code = int(d.bbox_xyxy[0]) // 1000
+            vec = appearance(1) if code == 1 else appearance(1) + 2.0 * appearance(99)
+            out.append(Embedding.from_raw(vec, self.model_name, self.modality))
+        return out
 
+
+def test_ambiguous_track_becomes_new_identity_after_timeout(gallery: InMemoryGallery) -> None:
     r = PersistentResolver(config(max_pending_frames=6), [Halfway()], gallery)
     (a,) = gids(run(r, track_script(1, 1, 0.0, 5)))[-1]
     out = gids(run(r, track_script(9, 2, 10.0, 8)))
@@ -399,3 +400,40 @@ def test_retention_forgets_stale_unenrolled_identities(tmp_path: Path) -> None:
     gallery2.create_identity(Domain.PERSON, 5000.0)
     PersistentResolver(cfg, [CodeEmbedder()], gallery2).resolve(frame(0.0), None, [])
     assert len(gallery2.list()) == 1
+
+
+def test_undecided_track_that_leaves_is_still_reported(gallery: InMemoryGallery) -> None:
+    r = PersistentResolver(config(), [Halfway()], gallery)
+    (a,) = gids(run(r, track_script(1, 1, 0.0, 5)))[-1]
+    # Code 9 resembles a: ambiguous, and gone after 4 frames (< max_pending_frames 15).
+    passing = run(r, track_script(9, 2, 10.0, 4))
+    assert all(not o for o in passing)
+    assert not r.resolve(frame(11.0), None, []).observations  # gone < lost_after_s
+    (obs,) = r.resolve(frame(12.5), None, []).observations
+    assert obs.gid != a and obs.is_new
+    assert obs.timestamp == pytest.approx(10.3)  # when and where it was last seen
+    assert obs.bbox_xyxy[0] == pytest.approx(9002.0)
+    assert not r.resolve(frame(13.0), None, []).observations  # reported once
+
+
+def test_departed_track_matches_when_evidence_suffices(gallery: InMemoryGallery) -> None:
+    cfg = config(confirm_frames=3, max_pending_frames=15)
+    r = PersistentResolver(cfg, [CodeEmbedder()], gallery)
+    (a,) = gids(run(r, track_script(1, 1, 0.0, 5)))[-1]
+    # Occluded for its first frames (no embedding) -> leaves before deciding normally.
+    occluder = det(5, 9)
+    occluder.bbox_xyxy[:] = [1001.0, 0, 1011.0, 20]
+    run(r, [(10.0 + 0.1 * k, [det(1, 2), occluder]) for k in range(3)])
+    run(r, [(10.3, [det(1, 2)])])
+    (obs,) = [o for o in r.resolve(frame(13.0), None, []).observations if o.track_id == 2]
+    assert obs.gid == a
+
+
+def test_glimpses_and_disabled_option_are_not_reported(gallery: InMemoryGallery) -> None:
+    r = PersistentResolver(config(), [Halfway()], gallery)
+    run(r, track_script(1, 1, 0.0, 5))
+    run(r, track_script(9, 2, 10.0, 2))  # fewer than confirm_frames: maybe a false detection
+    assert not r.resolve(frame(13.0), None, []).observations
+    r2 = PersistentResolver(config(decide_on_loss=False), [Halfway()], InMemoryGallery())
+    run(r2, track_script(1, 1, 0.0, 5) + track_script(9, 2, 10.0, 4))
+    assert not r2.resolve(frame(13.0), None, []).observations

@@ -33,6 +33,10 @@ Identity is decided **per track**, not per frame.
    - in between → wait for more evidence; after `max_pending_frames` frames → new identity
      (a split is recoverable, a false merge is not). Tracks of classes with no embedder,
      or that stay occluded, are also decided as new identities.
+   - leaves while undecided (seen ≥ `confirm_frames` frames, gone `lost_after_s`) → decided
+     now, matched if the evidence already passes `accept_threshold`, otherwise new, and
+     reported once with its last box and time (`decide_on_loss: true`). Without this, a
+     stranger walking past in under `max_pending_frames` frames would raise no alert.
    Tracks decided in the same frame are matched jointly (Hungarian) and a gid held by
    another live track is never given out, so people seen together never share a gid.
 3. **Gallery update.** On decision the track's samples are added to the gallery (which
@@ -98,6 +102,7 @@ resolver:
   reject_threshold: 0.4
   confirm_frames: 3
   max_pending_frames: 15
+  decide_on_loss: true
   reverify_every_n_frames: 30
   reverify_failures: 2
   max_overlap: 0.3

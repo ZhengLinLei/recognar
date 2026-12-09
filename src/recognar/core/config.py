@@ -156,6 +156,12 @@ class ResolverConfig(_Strict):
     persistent: bool = True
     """Use the persistent resolver (gallery + landmark map). False = plain tracker ids."""
 
+    decide_on_loss: bool = True
+    """A track that leaves while still undecided (seen for at least ``confirm_frames``) is
+    decided once it has been gone ``lost_after_s``: matched if its evidence already passes
+    ``accept_threshold``, otherwise a new identity, reported with its last detection. Without
+    this, someone walking past in less than ``max_pending_frames`` frames is never reported."""
+
     max_pending_frames: PositiveInt = 15
     """An undecided track (score between the thresholds, or no usable embedding) becomes a
     new identity after this many frames."""

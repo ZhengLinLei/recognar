@@ -1,12 +1,10 @@
 # Recognar — rules for agents
 
 Recognar is a persistent-identity layer on top of YOLO for robots. Read
-`docs/ARCHITECTURE.md` before changing anything. `planning/PLAN.md` (Spanish) holds the
-stages and work packages (WP) used to coordinate agents.
+`docs/ARCHITECTURE.md` before changing anything. `ROADMAP.md` lists what is left to do.
 
 ## Language
 - Code, comments, docstrings, docs, commit messages, config comments: **English**.
-- Only `planning/` may be written in Spanish.
 
 ## Ownership
 - Each work package owns specific folders (see the table in `docs/ARCHITECTURE.md`).

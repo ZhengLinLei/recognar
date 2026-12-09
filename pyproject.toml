@@ -32,7 +32,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Heavy runtime extras are added by the work packages that need them (see planning/PLAN.md).
+# Heavy runtime extras: imported lazily by the modules that need them.
 video = ["opencv-python-headless>=4.9"]
 detect = ["recognar[video]", "ultralytics>=8.3"]
 gallery = ["cryptography>=42"]
@@ -61,7 +61,7 @@ path = "src/recognar/__init__.py"
 packages = ["src/recognar"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/recognar", "configs", "examples", "tests", "docs", "README.md", "PRIVACY.md", "LICENSE", "NOTICE"]
+include = ["src/recognar", "configs", "examples", "tests", "docs", "README.md", "ROADMAP.md", "PRIVACY.md", "LICENSE", "NOTICE"]
 exclude = ["tests/fixtures/*.avi", "tests/fixtures/*.mp4"]
 
 [tool.ruff]
