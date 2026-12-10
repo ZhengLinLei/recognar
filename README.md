@@ -21,6 +21,10 @@ Your software receives events such as `new_identity`, `reappeared`, `enrolled_ma
 
 ```bash
 make install
+.venv/bin/pip install -e '.[detect,person,pet]'
+# Download the models you need (Recognar never downloads anything by itself, see below):
+recognar weights download person      # YOLO11n + YuNet + SFace (faces)
+recognar weights download pet         # YOLO11n + DINOv2 (pets)
 # Enrol someone who must be recognised by name (only embeddings are stored):
 recognar enroll --config configs/scenarios/pet_finder.yaml --label Jack --class dog photos/*.jpg
 # Run on a camera / video; events go to JSONL (or MQTT, WebSocket, ROS 2 per the config):
@@ -28,6 +32,29 @@ recognar run --config configs/scenarios/pet_finder.yaml --source 0 --output -
 # Static / semi-static classes also need the robot's poses:
 recognar run --config configs/scenarios/street_landmarks.yaml --source lap.mp4 --pose poses.txt
 ```
+
+## Models and data: what is downloaded, and when
+
+Nothing is downloaded while Recognar runs. Model weights and datasets are fetched only
+when you run one of these commands; a missing file is an error that names the command.
+
+| What | Command | Where | Licence |
+|---|---|---|---|
+| YOLO11n detector (all configs) | `recognar weights download yolo11n` | `weights/yolo11n.pt` (5.6 MB) | AGPL-3.0 (Ultralytics) |
+| YuNet face detector | `recognar weights download yunet` | `weights/` (0.2 MB) | MIT |
+| SFace face recogniser | `recognar weights download sface` | `weights/` (38.7 MB) | Apache-2.0 |
+| DINOv2 ViT-S/14 (pets, objects) | `recognar weights download dinov2_vits14` | `weights/` (88.2 MB) | Apache-2.0 |
+| LFW faces (server-room demo, evaluation) | `python -m eval.datasets.download lfw --dest data/lfw --yes` | `data/lfw/` (~180 MB) | research use |
+| DogFaceNet (pet demo, evaluation) | `python -m eval.datasets.download dogfacenet --dest data/dogfacenet --yes` | `data/dogfacenet/` | CC BY 4.0 |
+
+`recognar weights list` shows what is present; groups `person`, `pet` and `all` fetch
+several at once. Every weight file is checked against a pinned SHA-256 and discarded if it
+does not match. `--dir` stores them elsewhere (then point the config paths there). The
+DogFaceNet projection head (`examples/pet_finder.py --head`) is trained locally with
+`eval/pet/finetune.py`, not downloaded. `weights/` and `data/` are ignored by git.
+
+Ultralytics' licence is AGPL-3.0: commercial products need an Ultralytics licence or a
+different detector (`detector.model` accepts any local YOLO file, ONNX or TensorRT engine).
 
 ## Example scenarios
 

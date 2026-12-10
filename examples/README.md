@@ -6,17 +6,38 @@ from the repository root as modules (`python -m examples.<name>`).
 
 | Example | What it shows | Demo needs | Demo result (2026-12-09) |
 |---|---|---|---|
-| `server_room_guard` | One enrolled person is authorised; anyone else raises `UNKNOWN_PRESENT` | `data/lfw` + YuNet/SFace weights | 10/10 visits of the operator recognised, 30/30 strangers alerted, 0 false alarms, 0 false accepts (each visit lasts 1.2 s: strangers who leave before the resolver is sure are reported when they leave, `decide_on_loss`) |
-| `pet_finder` | "Jack" enrolled from photos, found among other dogs (`ENROLLED_MATCH`) | DogFaceNet + DINOv2 weights | 8 held-out dogs as Jack in turn: 65/88 visits of Jack found, 3/480 other dogs taken for Jack; with the DogFaceNet projection head (`--head`) 81/88 and 4/480 |
+| `server_room_guard` | One enrolled person is authorised; anyone else raises `UNKNOWN_PRESENT` | `recognar weights download person` + LFW | 10/10 visits of the operator recognised, 30/30 strangers alerted, 0 false alarms, 0 false accepts (each visit lasts 1.2 s: strangers who leave before the resolver is sure are reported when they leave, `decide_on_loss`) |
+| `pet_finder` | "Jack" enrolled from photos, found among other dogs (`ENROLLED_MATCH`) | `recognar weights download pet` + DogFaceNet | 8 held-out dogs as Jack in turn: 65/88 visits of Jack found, 3/480 other dogs taken for Jack; with the DogFaceNet projection head (`--head`) 81/88 and 4/480 |
 | `fire_patrol` | Semi-static fires from a GPS drone: same fire next day = same gid; new fires; extinguished fires become `not_seen` | nothing (synthetic) | 3/3 fires correct over two days with a restart; positions within 1 m |
 | `street_landmarks` | Static landmarks with SLAM odometry: same traffic light = same gid every lap | nothing (synthetic) | 11/11 landmarks keep one gid over 3 laps with odometry drift and a restart; none merged (two lights 2.5 m apart) |
 
 ```bash
 python -m examples.fire_patrol --demo
 python -m examples.street_landmarks --demo
-python -m examples.server_room_guard --demo   # after downloading LFW and the face models
-python -m examples.pet_finder --demo          # after downloading DogFaceNet and DINOv2
+# Real models and datasets: download them first (nothing is fetched automatically).
+recognar weights download person pet
+python -m eval.datasets.download lfw --dest data/lfw --yes
+python -m eval.datasets.download dogfacenet --dest data/dogfacenet --yes
+python -m examples.server_room_guard --demo
+python -m examples.pet_finder --demo
 ```
+
+## Webcam: enrol strangers live (`webcam_enroll`)
+
+```bash
+recognar weights download person             # once: YOLO11n + YuNet + SFace
+python -m examples.webcam_enroll              # webcam 0
+```
+
+Everyone in view gets a box: green with a name if enrolled, orange `[1]`…`[9] unknown`
+otherwise (`unknown (no face)` while no face sample exists yet). Press the number, type a
+name, press Enter: the person is enrolled from the face samples already collected (no
+photo is stored) and recognised by name from then on, also in later runs (gallery in
+`data/webcam.db`). `--auto` names every stranger `Person N`; `--no-window` prints events
+only. Checked on a clip of LFW faces: two strangers auto-enrolled, recognised by name when
+they came back and again in a second run; a person seen without a face was not enrolled.
+Enrol only people who agreed (`PRIVACY.md`); `recognar gallery --config data/webcam.yaml
+delete --label NAME` forgets them.
 
 ## On a real robot
 

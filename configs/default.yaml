@@ -1,6 +1,6 @@
 # Default Recognar configuration. Every field is optional; see src/recognar/core/config.py.
 detector:
-  model: yolo11n.pt
+  model: weights/yolo11n.pt
   confidence: 0.25
   tracker: bytetrack.yaml
 

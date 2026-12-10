@@ -40,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from recognar.core.types import Detection, Embedding, FloatArray, Frame, ImageArray, Modality
 from recognar.embed import _crops
 from recognar.embed.quality import FaceQualitySettings, face_quality
+from recognar.weights import missing_weight_message
 
 # COCO keypoint indices (YOLO-pose order).
 KPT_NOSE, KPT_LEFT_EYE, KPT_RIGHT_EYE, KPT_LEFT_EAR, KPT_RIGHT_EAR = 0, 1, 2, 3, 4
@@ -264,7 +265,7 @@ class YuNetDetector:
     ) -> None:
         p = Path(model_path)
         if not p.is_file():
-            raise FileNotFoundError(f"model file not found: {p}")
+            raise FileNotFoundError(missing_weight_message(p, "face model"))
         cv2 = _crops._cv2()
         self._det = cv2.FaceDetectorYN.create(
             str(p), "", (320, 320), score_threshold, nms_threshold, top_k, backend_id, target_id

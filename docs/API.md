@@ -83,6 +83,7 @@ Every key is documented in `src/recognar/core/config.py` and `configs/default.ya
 | `recognar run --config C --source S [--pose P] [--output F] [--realtime] [--profile]` | Run the pipeline. `--pose`: TUM trajectory or GPS CSV. `--realtime`: process the newest frame, drop late ones. `--profile`: latency per stage. |
 | `recognar enroll --config C --label NAME --class CLS PHOTO...` | Enrol a named identity from photos. |
 | `recognar gallery --config C list \| delete GID... [--label L] \| purge [--days N]` | Access, erasure and retention (see `PRIVACY.md`). |
+| `recognar weights list \| download NAME...` | Show / fetch model weights (`person`, `pet`, `all`, or single names); SHA-256 checked. The only command that downloads. |
 | `recognar export timm --arch A --weights W --out F.onnx` | Backbone to ONNX, checked against PyTorch. |
 | `recognar export yolo --model M --format onnx \| engine` | Detector export (TensorRT engines must be built on the target device). |
 

@@ -1,7 +1,7 @@
 # A robot guards a server room. Exactly one enrolled person is authorised;
 # any other person identity triggers UNKNOWN_PRESENT.
 detector:
-  model: yolo11s.pt
+  model: weights/yolo11n.pt
 
 resolver:
   # Decision scale (shared by all models; each model's raw scores are mapped onto it by

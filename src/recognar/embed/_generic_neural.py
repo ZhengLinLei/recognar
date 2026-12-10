@@ -25,6 +25,7 @@ from recognar.embed.generic import (
     pool_features,
     preprocess_batch,
 )
+from recognar.weights import missing_weight_message
 
 _META_KEY = "recognar.generic"
 _META_ID_KEY = "recognar.model_id"
@@ -42,10 +43,7 @@ def _require(module: str, pip_spec: str = "'recognar[generic]'") -> Any:
 def _existing(path: str | Path) -> Path:
     p = Path(path).expanduser()
     if not p.is_file():
-        raise FileNotFoundError(
-            f"weights file {p} not found (Recognar never downloads weights; see "
-            "docs/modules/generic.md for where to get them)"
-        )
+        raise FileNotFoundError(missing_weight_message(p))
     return p
 
 

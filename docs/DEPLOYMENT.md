@@ -77,7 +77,15 @@ built with CUDA; on a Jetson prefer SCRFD (`detector: scrfd`) if face detection 
 5. Enable `gallery.encrypt` and put the key in the robot's secret store
    (see `PRIVACY.md`).
 
-## 5. Persistent data
+## 5. Models on the robot
+
+The robot never downloads models. Copy the `weights/` folder to it, or run `recognar weights
+download person` (or `pet`, `all`) once while it has a network; every file is checked
+against a pinned SHA-256. A missing file stops `recognar run` with the command to fetch
+it, instead of Ultralytics silently downloading one. TensorRT engines are built on the
+device from the local `.pt` (section 3).
+
+## 6. Persistent data
 
 * `gallery.path` (identities) and `spatial.map_path` (landmarks) are the robot's memory:
   keep them on persistent storage and back them up (encrypted).

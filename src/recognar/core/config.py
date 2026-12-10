@@ -95,7 +95,9 @@ DEFAULT_MODALITIES: dict[Domain, tuple[Modality, ...]] = {
 
 
 class DetectorConfig(_Strict):
-    model: str = "yolo11n.pt"
+    model: str = "weights/yolo11n.pt"
+    """Local model file (.pt / .onnx / .engine). Never downloaded at run time: a missing
+    file is an error; fetch the standard one with ``recognar weights download yolo11n``."""
     confidence: Probability = 0.25
     iou: Probability = 0.7
     tracker: str = "bytetrack.yaml"

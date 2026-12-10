@@ -8,12 +8,14 @@ can be unit-tested without the library or model weights.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from recognar.core.config import DetectorConfig
 from recognar.core.types import Detection, FloatArray, Frame
+from recognar.weights import missing_weight_message
 
 
 def _to_numpy(value: Any) -> FloatArray:
@@ -96,6 +98,9 @@ class YoloDetector:
                 raise ImportError(
                     "ultralytics is required for YoloDetector: pip install 'recognar[detect]'"
                 ) from exc
+            # Ultralytics downloads unknown names from the internet: refuse instead.
+            if not Path(config.model).is_file():
+                raise FileNotFoundError(missing_weight_message(config.model, "detector"))
             model = YOLO(config.model)
         self._model = model
         self._names: dict[int, str] = {int(k): str(v) for k, v in dict(model.names).items()}

@@ -37,6 +37,8 @@ Identity is decided **per track**, not per frame.
      now, matched if the evidence already passes `accept_threshold`, otherwise new, and
      reported once with its last box and time (`decide_on_loss: true`). Without this, a
      stranger walking past in under `max_pending_frames` frames would raise no alert.
+   A decided track that reappears after more than `lost_after_s` is identified again from
+   scratch: trackers can hand a returning id to a different person.
    Tracks decided in the same frame are matched jointly (Hungarian) and a gid held by
    another live track is never given out, so people seen together never share a gid.
 3. **Gallery update.** On decision the track's samples are added to the gallery (which

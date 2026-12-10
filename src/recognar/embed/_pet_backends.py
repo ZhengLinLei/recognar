@@ -15,6 +15,8 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 import numpy.typing as npt
 
+from recognar.weights import missing_weight_message
+
 F32 = npt.NDArray[np.float32]
 
 
@@ -58,7 +60,7 @@ class OnnxBackend:
     ) -> None:
         path = Path(model_path)
         if not path.is_file():
-            raise FileNotFoundError(f"ONNX model not found: {path}")
+            raise FileNotFoundError(missing_weight_message(path, "ONNX model"))
         import onnxruntime as ort  # noqa: PLC0415
 
         opts = ort.SessionOptions()
@@ -145,7 +147,7 @@ class TorchBackend:
         """
         path = Path(weights_path)
         if not path.is_file():
-            raise FileNotFoundError(f"weights not found: {path}")
+            raise FileNotFoundError(missing_weight_message(path))
         import timm  # noqa: PLC0415
 
         kwargs: dict[str, Any] = dict(model_kwargs or {})

@@ -19,6 +19,7 @@ import numpy as np
 import numpy.typing as npt
 
 from recognar.core.types import FloatArray, ImageArray
+from recognar.weights import missing_weight_message
 
 F32Array = npt.NDArray[np.float32]
 
@@ -273,7 +274,7 @@ def create_session(
         ) from exc
     p = Path(path)
     if not p.is_file():
-        raise FileNotFoundError(f"model file not found: {p}")
+        raise FileNotFoundError(missing_weight_message(p, "model"))
     providers = select_providers(device, ort.get_available_providers(), trt_cache_dir)
     opts = ort.SessionOptions()
     opts.log_severity_level = 3

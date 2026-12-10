@@ -21,7 +21,8 @@ with the gallery and the same model can check whether a given photo shows a stor
 
 **Never sent off the device:** Recognar makes no network connection except to the outputs
 you configure, and they carry events, not embeddings. Models are loaded from local files
-only; nothing is downloaded at run time.
+only; nothing is downloaded at run time (a missing model file is an error). Weights are
+fetched only when you run `recognar weights download` (see README, "Models and data").
 
 ## Controls
 

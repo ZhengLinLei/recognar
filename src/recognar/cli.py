@@ -6,6 +6,8 @@ import argparse
 import logging
 import sys
 from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -84,6 +86,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     try:
+        detector = build_detector(cfg)  # first: a missing model is the most common error
         resolver = build_resolver(cfg)
     except (OSError, ValueError, ImportError) as exc:
         source.close()
@@ -97,7 +100,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         from recognar.sources.realtime import LatestFrameSource  # noqa: PLC0415
 
         live = LatestFrameSource(source, pace=not args.source.isdigit())
-    pipeline = Pipeline(cfg, build_detector(cfg), resolver, sinks, pose_source=pose_source)
+    pipeline = Pipeline(cfg, detector, resolver, sinks, pose_source=pose_source)
     try:
         stats = pipeline.run(live if live is not None else source)
     except KeyboardInterrupt:
@@ -247,6 +250,32 @@ def _gallery_purge(gallery: Gallery, cfg: RecognarConfig, args: argparse.Namespa
     return 0
 
 
+def _cmd_weights(args: argparse.Namespace) -> int:
+    from recognar import weights  # noqa: PLC0415
+
+    dest = Path(args.dir)
+    if args.action == "list":
+        print(weights.describe(dest))
+        return 0
+    try:
+        files = weights.resolve(args.names)
+        weights.download(files, dest)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _add_weights_parser(sub: Any) -> None:
+    wts = sub.add_parser("weights", help="list / download the model weights (explicit only)")
+    wts.add_argument("--dir", default="weights", help="where weight files live")
+    wact = wts.add_subparsers(dest="action", required=True)
+    wact.add_parser("list", help="known weights, licences and whether they are present")
+    wd = wact.add_parser("download", help="fetch weights from their publishers (SHA-256 checked)")
+    wd.add_argument("names", nargs="+", help="names or groups: person, pet, all, yolo11n, ...")
+    wts.set_defaults(func=_cmd_weights)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="recognar")
     parser.add_argument("--version", action="version", version=f"recognar {__version__}")
@@ -300,6 +329,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--now", type=float, help="current time on the robot clock (default: system time)"
     )
     gal.set_defaults(func=_cmd_gallery)
+
+    _add_weights_parser(sub)
 
     exp = sub.add_parser("export", help="export models for the robot (ONNX / TensorRT)")
     targets = exp.add_subparsers(dest="target", required=True)

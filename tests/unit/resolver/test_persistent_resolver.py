@@ -168,10 +168,10 @@ def test_enrolled_identity_is_labelled(gallery: InMemoryGallery) -> None:
 
 def test_tracker_id_switch_is_detected(gallery: InMemoryGallery) -> None:
     r = PersistentResolver(config(reverify_failures=1), [CodeEmbedder()], gallery)
-    (a,) = gids(run(r, track_script(1, 1, 0.0, 5)))[-1]
-    (b,) = gids(run(r, track_script(2, 2, 5.0, 5)))[-1]
-    # Track 1 now shows person 2 (the tracker swapped ids during an occlusion).
-    out = gids(run(r, [(10.0 + 0.1 * k, [det(2, 1)]) for k in range(15)]))
+    (b,) = gids(run(r, track_script(2, 2, 0.0, 5)))[-1]  # person 2 passes by and leaves
+    (a,) = gids(run(r, track_script(1, 1, 0.5, 30)))[-1]  # person 1, tracked continuously
+    # Track 1 now shows person 2 with no gap (the tracker swapped ids in an occlusion).
+    out = gids(run(r, [(3.5 + 0.1 * k, [det(2, 1)]) for k in range(15)]))
     assert out[0] == {a}
     assert out[-1] == {b}
 
@@ -437,3 +437,15 @@ def test_glimpses_and_disabled_option_are_not_reported(gallery: InMemoryGallery)
     r2 = PersistentResolver(config(decide_on_loss=False), [Halfway()], InMemoryGallery())
     run(r2, track_script(1, 1, 0.0, 5) + track_script(9, 2, 10.0, 4))
     assert not r2.resolve(frame(13.0), None, []).observations
+
+
+def test_track_id_reused_after_a_gap_is_identified_again(gallery: InMemoryGallery) -> None:
+    r = PersistentResolver(config(), [CodeEmbedder()], gallery)
+    (a,) = gids(run(r, track_script(1, 1, 0.0, 5)))[-1]
+    # Same tracker id 1, 3 s later (> lost_after_s), but a different person.
+    out = gids(run(r, track_script(2, 1, 3.0, 5)))
+    assert out[0] == set()  # not trusted until confirmed again
+    (b,) = out[-1]
+    assert b != a
+    # The first person back on id 1: their old identity again.
+    assert gids(run(r, track_script(1, 1, 6.0, 5)))[-1] == {a}

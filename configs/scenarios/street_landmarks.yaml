@@ -1,7 +1,7 @@
 # A ground robot with rtabmap odometry. Each physical traffic light / stop sign keeps
 # the same gid on every lap.
 detector:
-  model: yolo11n.pt
+  model: weights/yolo11n.pt
 
 spatial:
   frame_id: map

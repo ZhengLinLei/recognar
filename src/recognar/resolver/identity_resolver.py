@@ -17,7 +17,9 @@ For every frame it turns tracked detections into persistent identities:
      reported with its last detection, so short visits are never silently dropped.
   3. Tracks decided in the same frame are assigned jointly (Hungarian) and never to a gid
      already held by another live track, so two people visible together never share a gid.
-  4. Confirmed tracks are re-verified every ``reverify_every_n_frames``; a track whose own
+  4. A confirmed track that reappears after more than ``lost_after_s`` is identified again
+     (trackers may hand a returning id to someone else). Confirmed tracks are re-verified
+     every ``reverify_every_n_frames``; a track whose own
      gid keeps scoring below ``reject_threshold`` (a tracker id switch) is re-identified
      from scratch. Good verification samples refresh the gallery.
 
@@ -236,13 +238,7 @@ class PersistentResolver:
         for det in detections:
             if det.track_id is None:
                 continue  # identity is decided per track: untracked detections are skipped
-            key = (frame.camera_id, det.track_id)
-            track = self._tracks.get(key)
-            policy = self.config.policy_for(det.cls)
-            assert policy is not None
-            if track is None or track.cls != det.cls:
-                track = TrackState(key, det.cls, policy, first_seen=t, last_seen=t)
-                self._tracks[key] = track
+            track = self._track_for((frame.camera_id, det.track_id), det.cls, t)
             track.last_seen = t
             track.last_detection = det
             track.frames += 1
@@ -291,6 +287,20 @@ class PersistentResolver:
             if track.gid is not None:
                 out.append(self._observation(track, det, frame))
         return out
+
+    def _track_for(self, key: TrackKey, cls: str, t: float) -> TrackState:
+        track = self._tracks.get(key)
+        if track is None or track.cls != cls:
+            policy = self.config.policy_for(cls)
+            assert policy is not None
+            track = TrackState(key, cls, policy, first_seen=t, last_seen=t)
+            self._tracks[key] = track
+        elif track.gid is not None and t - track.last_seen > self.cfg.lost_after_s:
+            # Back after a gap: trackers may hand a returning id to someone else, so
+            # identify again instead of trusting the old decision.
+            self._touch_gallery(track)
+            track.restart_identification()
+        return track
 
     def _decide_departed(self, frame: Frame) -> list[IdentityObservation]:
         """Decide undecided tracks that left (see ``ResolverConfig.decide_on_loss``); one
@@ -510,6 +520,16 @@ class PersistentResolver:
             is_enrolled=False if rec is None else rec.enrolled,
             evidence=dict(track.evidence),
         )
+
+    def refresh_identity(self, gid: str) -> None:
+        """Re-read ``gid`` from the gallery for live tracks, e.g. after it was labelled or
+        enrolled while visible, so the next observations carry the new label at once."""
+        if self.gallery is None:
+            return
+        rec = self.gallery.get(gid)
+        for track in self._tracks.values():
+            if track.gid == gid:
+                track.record = rec
 
     def _touch_gallery(self, track: TrackState) -> None:
         if track.gid is not None and self.gallery is not None:
