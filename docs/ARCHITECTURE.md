@@ -104,4 +104,6 @@ per-identity deletion and configurable retention for non-enrolled identities.
 ## Licensing notes
 
 Ultralytics YOLO is AGPL-3.0; several public face-recognition weights (e.g. InsightFace
-model zoo) are non-commercial. Any model choice must record its licence before E5.
+model zoo) are non-commercial. Every downloadable model records its licence in
+`recognar.weights.WEIGHTS` (shown by `recognar weights list` and in the README, "Models and
+data"); a new model is added there, with its licence, before any config uses it.

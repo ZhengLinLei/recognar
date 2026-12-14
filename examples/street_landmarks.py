@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from examples.sim import FrameList, SceneSettings, ScriptedDetector, WorldObject, frames
+from examples.viewer import Viewer, add_window_args, attach, open_frames, viewers_enabled
 from recognar.api import Recognar
 from recognar.core.config import RecognarConfig, load_config
 from recognar.core.types import CameraIntrinsics, EventType, IdentityEvent, Pose
@@ -35,7 +36,9 @@ from recognar.sources.pose_trajectory import write_tum
 CONFIG = Path(__file__).resolve().parents[1] / "configs/scenarios/street_landmarks.yaml"
 
 
-def run(config: RecognarConfig, source: str, pose_path: str) -> dict[str, dict[str, object]]:
+def run(
+    config: RecognarConfig, source: str, pose_path: str, viewer: Viewer | None = None
+) -> dict[str, dict[str, object]]:
     """One lap on a real video + trajectory; returns landmarks by gid."""
     landmarks: dict[str, dict[str, object]] = {}
 
@@ -46,11 +49,13 @@ def run(config: RecognarConfig, source: str, pose_path: str) -> dict[str, dict[s
         if obs.world_position is not None:
             entry["position"] = np.round(obs.world_position, 2).tolist()
 
-    with Recognar(
-        config, pose_source=open_pose_source(pose_path, config), use_config_outputs=False
-    ) as app:
+    pose = open_pose_source(pose_path, config)
+    if viewer is not None:
+        viewer.pose_source = pose
+    with Recognar(config, pose_source=pose, use_config_outputs=False) as app:
         app.on([EventType.NEW_IDENTITY, EventType.REAPPEARED], on_event)
-        app.run(source)
+        frames_in, on_events = attach(viewer, app, open_frames(config, source))
+        app.run(frames_in, on_events=on_events)
     return landmarks
 
 
@@ -115,7 +120,9 @@ def demo_config(workdir: Path) -> RecognarConfig:
     return RecognarConfig.model_validate(data)
 
 
-def demo(workdir: Path, verbose: bool = True) -> dict[str, list[set[str]]]:
+def demo(
+    workdir: Path, verbose: bool = True, viewer: Viewer | None = None
+) -> dict[str, list[set[str]]]:
     """Three laps; returns, per true landmark, the set of gids it got on each lap."""
     cfg = demo_config(workdir)
     objects = world()
@@ -150,7 +157,15 @@ def demo(workdir: Path, verbose: bool = True) -> dict[str, list[set[str]]]:
                 true = min(objects, key=lambda o: float(np.linalg.norm(np.array(o.position) - pos)))
                 per_lap[true.name][lap_idx].add(e.observation.gid)
 
-        app.run(FrameList(frames(det, [p.timestamp for p in poses])), on_events=collect)
+        if viewer is not None:
+            viewer.synthetic = True
+            viewer.new_run(f"lap {i + 1}" + (" (after a restart)" if i == 2 else ""), pose_source)
+        source, on_events = attach(
+            viewer, app, FrameList(frames(det, [p.timestamp for p in poses])), collect
+        )
+        app.run(source, on_events=on_events)
+        if viewer is not None and viewer.quit:
+            break
         if verbose:
             print(f"lap {i + 1}: {sum(len(v[i]) for v in per_lap.values())} landmark sightings")
     if app is not None:
@@ -166,17 +181,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--config", default=str(CONFIG))
     p.add_argument("--source", help="video file / stream")
     p.add_argument("--pose", help="TUM trajectory (timestamp tx ty tz qx qy qz qw)")
+    add_window_args(p)
     args = p.parse_args(argv)
+    viewer = Viewer("street landmarks", paused=args.paused) if viewers_enabled(args) else None
     if args.demo:
         with tempfile.TemporaryDirectory() as tmp:
-            per_lap = demo(Path(tmp))
+            per_lap = demo(Path(tmp), viewer=viewer)
+        if viewer is not None:
+            viewer.close()
         for name, laps in sorted(per_lap.items()):
             print(f"  {name:10s} " + "  ".join(",".join(sorted(g)) or "-" for g in laps))
         return 0
     if not (args.source and args.pose):
         p.error("--source and --pose are required (or --demo)")
-    for gid, info in run(load_config(args.config), args.source, args.pose).items():
+    for gid, info in run(load_config(args.config), args.source, args.pose, viewer).items():
         print(gid, info)
+    if viewer is not None:
+        viewer.close()
     return 0
 
 

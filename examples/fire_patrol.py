@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from examples.sim import FrameList, SceneSettings, ScriptedDetector, WorldObject, frames
+from examples.viewer import Viewer, add_window_args, attach, open_frames, viewers_enabled
 from recognar.api import Recognar
 from recognar.core.config import RecognarConfig, load_config
 from recognar.core.types import CameraIntrinsics, EventType, IdentityEvent
@@ -66,14 +67,18 @@ def run(
     source: str,
     pose_path: str,
     report: FireReport | None = None,
+    viewer: Viewer | None = None,
 ) -> FireReport:
     """Run one patrol on a real video + GPS log."""
     report = report or FireReport()
     pose = open_pose_source(pose_path, config)
     report.converter = getattr(pose, "converter", None)
+    if viewer is not None:
+        viewer.pose_source = pose
     with Recognar(config, pose_source=pose, use_config_outputs=False) as app:
         app.on([EventType.NEW_IDENTITY, EventType.REAPPEARED, EventType.STATE_CHANGED], report)
-        app.run(source)
+        frames_in, on_events = attach(viewer, app, open_frames(config, source))
+        app.run(frames_in, on_events=on_events)
     return report
 
 
@@ -124,7 +129,7 @@ def write_gps_csv(
             )
 
 
-def demo(workdir: Path, verbose: bool = True) -> dict[str, list[str]]:
+def demo(workdir: Path, verbose: bool = True, viewer: Viewer | None = None) -> dict[str, list[str]]:
     """Two patrols; returns, per true fire, the gids it got on each day (and the report)."""
     cfg = demo_config(workdir)
     assert cfg.spatial.geo_origin is not None
@@ -160,7 +165,15 @@ def demo(workdir: Path, verbose: bool = True) -> dict[str, list[str]]:
                     if e.observation.gid not in gids[true.name]:
                         gids[true.name].append(e.observation.gid)
 
-            app.run(FrameList(frames(det, [t for t, _, _ in track])), on_events=collect)
+            if viewer is not None:
+                viewer.synthetic = True
+                viewer.new_run(f"{day}: drone takes off", pose)
+            source, on_events = attach(
+                viewer, app, FrameList(frames(det, [t for t, _, _ in track])), collect
+            )
+            app.run(source, on_events=on_events)
+        if viewer is not None and viewer.quit:
+            break
         if verbose:
             print(f"--- after {day}")
             for gid, info in report.fires.items():
@@ -177,17 +190,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--config", default=str(CONFIG))
     p.add_argument("--source", help="video file / stream")
     p.add_argument("--pose", help="GPS CSV (timestamp, lat, lon, alt, heading|yaw)")
+    add_window_args(p)
     args = p.parse_args(argv)
+    viewer = Viewer("fire patrol", paused=args.paused) if viewers_enabled(args) else None
     if args.demo:
         with tempfile.TemporaryDirectory() as tmp:
-            gids = demo(Path(tmp))
+            gids = demo(Path(tmp), viewer=viewer)
+        if viewer is not None:
+            viewer.close()
         print("--- gids per true fire (day 1, then day 2):")
         for name, g in gids.items():
             print(f"  fire {name}: {g}")
         return 0
     if not (args.source and args.pose):
         p.error("--source and --pose are required (or --demo)")
-    report = run(load_config(args.config), args.source, args.pose)
+    report = run(load_config(args.config), args.source, args.pose, viewer=viewer)
+    if viewer is not None:
+        viewer.close()
     for gid, info in report.fires.items():
         print(gid, info)
     return 0

@@ -11,6 +11,11 @@ stranger are recognised as such.
 
        python -m examples.server_room_guard --source 0
 
+   Or both at once: ``--photo`` shows the authorised person's photo in a corner of the
+   window and enrols them from the given photos if nobody is enrolled under ``--label``:
+
+       python -m examples.server_room_guard --source 0 --label Operator --photo photos/*.jpg
+
 Demo on LFW (needs data/lfw and the YuNet + SFace weights, see docs/modules/person.md):
 one person is enrolled from 5 photos; then other photos of them and of 30 strangers are
 shown to the camera one by one.
@@ -31,6 +36,7 @@ import cv2
 import numpy as np
 
 from examples.sim import FrameList, PhotoVisitDetector, Visit, visit_frames
+from examples.viewer import RED, Viewer, add_window_args, attach, open_frames, viewers_enabled
 from recognar.api import Recognar
 from recognar.core.config import RecognarConfig, load_config
 from recognar.core.types import EventType, IdentityEvent
@@ -49,6 +55,7 @@ class Guard:
     verbose: bool = True
     alerts: list[IdentityEvent] = field(default_factory=list)
     authorised: list[IdentityEvent] = field(default_factory=list)
+    viewer: Viewer | None = None
 
     def __call__(self, event: IdentityEvent) -> None:
         obs = event.observation
@@ -57,20 +64,42 @@ class Guard:
         if event.type is EventType.UNKNOWN_PRESENT:
             self.alerts.append(event)
             self._say(f"ALERT t={event.timestamp:.1f}: unknown person {obs.gid}")
+            if self.viewer is not None:
+                self.viewer.announce("ALERT: unknown person", RED, highlight=False)
         elif event.type is EventType.ENROLLED_MATCH:
             self.authorised.append(event)
             self._say(f"t={event.timestamp:.1f}: {obs.label} present")
+            if self.viewer is not None:
+                self.viewer.announce(f"{obs.label} present")
 
     def _say(self, msg: str) -> None:
         if self.verbose:
             print(msg)
 
 
-def run(config: RecognarConfig, source: str) -> Guard:
-    guard = Guard()
-    with Recognar(config) as app:
+def run(
+    config: RecognarConfig,
+    source: str,
+    viewer: Viewer | None = None,
+    photos: Sequence[Path] = (),
+    label: str = "Operator",
+) -> Guard:
+    """Guard ``source``. ``photos``: the authorised person, shown in the window and, if
+    nobody is enrolled as ``label`` yet, used to enrol them first."""
+    guard = Guard(viewer=viewer)
+    embedders = build_embedders(config)
+    gallery = SqliteGallery(config.gallery)
+    if photos:
+        if not any(r.enrolled and r.label == label for r in gallery.list()):
+            res = enroll_photos(config, gallery, embedders, label, "person", photos)
+            print(f"enrolled {label} ({res.gid}) from {len(photos)} photos")
+        if viewer is not None:
+            show_authorised(viewer, _img(photos[0]), label)
+    resolver = build_resolver(config, embedders=embedders, gallery=gallery)
+    with Recognar(config, resolver=resolver) as app:
         app.on([EventType.UNKNOWN_PRESENT, EventType.ENROLLED_MATCH], guard)
-        app.run(int(source) if source.isdigit() else source)
+        frames_in, on_events = attach(viewer, app, open_frames(config, source))
+        app.run(frames_in, on_events=on_events)
     return guard
 
 
@@ -101,7 +130,14 @@ class DemoResult:
     """Stranger visits labelled as the enrolled person (false accepts)."""
 
 
-def demo(workdir: Path, lfw: Path, *, strangers: int = 30, verbose: bool = True) -> DemoResult:
+def demo(
+    workdir: Path,
+    lfw: Path,
+    *,
+    strangers: int = 30,
+    verbose: bool = True,
+    viewer: Viewer | None = None,
+) -> DemoResult:
     people = sorted(p for p in (lfw / "lfw").iterdir() if p.is_dir())
     owner = max(people, key=lambda p: len(list(p.glob("*.jpg"))))
     photos = sorted(owner.glob("*.jpg"))
@@ -124,7 +160,12 @@ def demo(workdir: Path, lfw: Path, *, strangers: int = 30, verbose: bool = True)
     resolver = build_resolver(cfg, embedders=embedders, gallery=gallery)
     with Recognar(cfg, detector=det, resolver=resolver, use_config_outputs=False) as app:
         app.on([EventType.UNKNOWN_PRESENT, EventType.ENROLLED_MATCH], guard)
-        app.run(FrameList(iter(frames)))
+        if viewer is not None:
+            viewer.log(f"enrolled {owner.name} as 'Operator'", (60, 200, 60))
+            show_authorised(viewer, _img(photos[0]), "Operator")
+            guard.viewer = viewer
+        source, on_events = attach(viewer, app, FrameList(iter(frames)))
+        app.run(source, on_events=on_events)
 
     alerted = {which[e.observation.timestamp] for e in guard.alerts}
     labelled = {which[e.observation.timestamp] for e in guard.authorised}
@@ -136,6 +177,10 @@ def demo(workdir: Path, lfw: Path, *, strangers: int = 30, verbose: bool = True)
         stranger_alerts=len(alerted - owner_idx),
         enrolled_label_on_stranger=len(labelled - owner_idx),
     )
+
+
+def show_authorised(viewer: Viewer, photo: np.ndarray, label: str) -> None:
+    viewer.set_reference(photo, label, idle="authorised: {name}", found="{name}: PRESENT")
 
 
 def _img(path: Path) -> np.ndarray:
@@ -163,15 +208,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--lfw", default=str(ROOT / "data/lfw"))
     p.add_argument("--config", default=str(CONFIG))
     p.add_argument("--source", help="camera index, video file or stream URL")
+    p.add_argument("--label", default="Operator", help="name of the authorised person")
+    p.add_argument(
+        "--photo", nargs="+", type=Path, default=[], help="photos of them (shown; enrols)"
+    )
+    add_window_args(p)
     args = p.parse_args(argv)
+    viewer = (
+        Viewer("server room guard", paused=args.paused, delay_ms=150 if args.demo else 1)
+        if viewers_enabled(args)
+        else None
+    )
     if args.demo:
         with tempfile.TemporaryDirectory() as tmp:
-            r = demo(Path(tmp), Path(args.lfw))
+            r = demo(Path(tmp), Path(args.lfw), viewer=viewer)
         print(r)
-        return 0
-    if not args.source:
+    elif not args.source:
         p.error("--source is required (or --demo)")
-    run(load_config(args.config), args.source)
+    else:
+        run(load_config(args.config), args.source, viewer, args.photo, args.label)
+    if viewer is not None:
+        viewer.close()
     return 0
 
 

@@ -11,6 +11,7 @@ import io
 from contextlib import redirect_stdout
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from examples import fire_patrol, pet_finder, server_room_guard, street_landmarks
@@ -90,3 +91,40 @@ def test_pet_finder_with_dogfacenet_head() -> None:
     r = pet_finder.demo_many(DOGS, jacks=8, others=60, head=pet_finder.HEAD)
     assert r.jack_found >= 0.88 * r.jack_visits  # measured 81/88
     assert r.others_called_jack <= 0.015 * r.other_visits  # measured 4/480
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    not LFW.is_dir() or not (ROOT / "weights/yolo11n.pt").is_file(),
+    reason="needs LFW, YOLO and the face weights",
+)
+def test_server_room_guard_live_run_with_photos(tmp_path: Path) -> None:
+    """``run(..., photos=...)`` on a video: enrols the operator from photos, shows them,
+    recognises them on camera and alerts on a stranger."""
+    import cv2  # noqa: PLC0415
+    from examples.viewer import Viewer  # noqa: PLC0415
+
+    people = sorted(p for p in (LFW / "lfw").iterdir() if p.is_dir())
+    owner = max(people, key=lambda p: len(list(p.glob("*.jpg"))))
+    stranger = next(p for p in people if p != owner)
+    photos = sorted(owner.glob("*.jpg"))
+    video = tmp_path / "room.mp4"
+    out = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 10, (640, 480))
+    blank = np.full((480, 640, 3), 90, np.uint8)
+    for img_path in (photos[10], sorted(stranger.glob("*.jpg"))[0]):
+        canvas = blank.copy()
+        canvas[115:365, 195:445] = cv2.imread(str(img_path))
+        for _ in range(20):
+            out.write(canvas)
+        for _ in range(30):
+            out.write(blank)
+    out.release()
+
+    viewer = Viewer("guard", enabled=False)
+    guard = server_room_guard.run(
+        server_room_guard.demo_config(tmp_path), str(video), viewer, photos[:5], "Operator"
+    )
+    assert viewer._reference is not None and viewer._reference[1] == "authorised: Operator"
+    assert [e.observation.label for e in guard.authorised] == ["Operator"]
+    assert guard.alerts  # the stranger (LFW photos may also show people in the background)
+    assert all(e.observation.label is None for e in guard.alerts)

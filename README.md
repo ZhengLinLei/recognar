@@ -2,11 +2,9 @@
 
 **Persistent identities on top of YOLO, for robots.**
 
-YOLO says *"there is a dog"*. Its tracker says *"it is track 7"* — until the dog leaves the
-frame. Recognar says *"it is Jack, last seen yesterday in corridor B"*.
+YOLO says *"there is a dog"*. Its tracker says *"it is track 7"*, until the dog leaves the frame. Recognar says *"it is Jack, last seen yesterday in corridor B"*.
 
-Recognar sits between the detector and your robot software and gives every physical
-object a **global id (`gid`)** that survives occlusions, long absences and restarts:
+Recognar sits between the detector and your robot software and gives every physical object a **global id (`gid`)** that survives occlusions, long absences and restarts:
 
 - **Static objects** (traffic lights, doors, racks) are identified by their **position in the
   world**, using the robot's pose (wheel odometry, rtabmap, GPS).
@@ -14,8 +12,7 @@ object a **global id (`gid`)** that survives occlusions, long absences and resta
 - **Dynamic objects** (people, pets) are identified by **appearance re-identification**
   against a persistent gallery: face + clothing for people, body + face for pets.
 
-Your software receives events such as `new_identity`, `reappeared`, `enrolled_match` or
-`unknown_present` and decides how to react.
+Your software receives events such as `new_identity`, `reappeared`, `enrolled_match` or `unknown_present` and decides how to react.
 
 ## Quick start
 
@@ -35,8 +32,7 @@ recognar run --config configs/scenarios/street_landmarks.yaml --source lap.mp4 -
 
 ## Models and data: what is downloaded, and when
 
-Nothing is downloaded while Recognar runs. Model weights and datasets are fetched only
-when you run one of these commands; a missing file is an error that names the command.
+Nothing is downloaded while Recognar runs. Model weights and datasets are fetched only when you run one of these commands; a missing file is an error that names the command.
 
 | What | Command | Where | Licence |
 |---|---|---|---|
@@ -47,14 +43,9 @@ when you run one of these commands; a missing file is an error that names the co
 | LFW faces (server-room demo, evaluation) | `python -m eval.datasets.download lfw --dest data/lfw --yes` | `data/lfw/` (~180 MB) | research use |
 | DogFaceNet (pet demo, evaluation) | `python -m eval.datasets.download dogfacenet --dest data/dogfacenet --yes` | `data/dogfacenet/` | CC BY 4.0 |
 
-`recognar weights list` shows what is present; groups `person`, `pet` and `all` fetch
-several at once. Every weight file is checked against a pinned SHA-256 and discarded if it
-does not match. `--dir` stores them elsewhere (then point the config paths there). The
-DogFaceNet projection head (`examples/pet_finder.py --head`) is trained locally with
-`eval/pet/finetune.py`, not downloaded. `weights/` and `data/` are ignored by git.
+`recognar weights list` shows what is present; groups `person`, `pet` and `all` fetch several at once. Every weight file is checked against a pinned SHA-256 and discarded if it does not match. `--dir` stores them elsewhere (then point the config paths there). The DogFaceNet projection head (`examples/pet_finder.py --head`) is trained locally with `eval/pet/finetune.py`, not downloaded. `weights/` and `data/` are ignored by git.
 
-Ultralytics' licence is AGPL-3.0: commercial products need an Ultralytics licence or a
-different detector (`detector.model` accepts any local YOLO file, ONNX or TensorRT engine).
+Ultralytics' licence is AGPL-3.0: commercial products need an Ultralytics licence or a different detector (`detector.model` accepts any local YOLO file, ONNX or TensorRT engine).
 
 ## Example scenarios
 
@@ -69,16 +60,9 @@ Runnable examples with demos and measured results: [`examples/`](examples/README
 
 ## Status
 
-Version 0.1.0. E0–E5 are done: contracts, the end-to-end pipeline, every module (gallery,
-spatial map, person / pet / generic embedders, outputs incl. MQTT, WebSocket and ROS 2,
-evaluation), the persistent identity resolver with per-model score calibration, the four
-scenarios with runnable demos, and edge / hardening work (per-stage profiling, real-time
-frame dropping, embedding budget, ONNX export, retention, access and erasure commands).
-Measured with real models on public datasets: faces (YuNet + SFace, LFW 98.9 %), dogs
-(DINOv2, DogFaceNet rank-1 88 %); see `examples/README.md` for the scenario results.
+Version 0.1.0. E0–E5 are done: contracts, the end-to-end pipeline, every module (gallery, spatial map, person / pet / generic embedders, outputs incl. MQTT, WebSocket and ROS 2, evaluation), the persistent identity resolver with per-model score calibration, the four scenarios with runnable demos, and edge / hardening work (per-stage profiling, real-time frame dropping, embedding budget, ONNX export, retention, access and erasure commands). Measured with real models on public datasets: faces (YuNet + SFace, LFW 98.9 %), dogs (DINOv2, DogFaceNet rank-1 88 %); see `examples/README.md` for the scenario results.
 
-Not done yet (see [`ROADMAP.md`](ROADMAP.md)): field tests on a robot camera, measurements
-on a Jetson, a body / clothing re-ID model, a fire detector, running the ROS 2 node on ROS.
+Not done yet (see [`ROADMAP.md`](ROADMAP.md)): field tests on a robot camera, measurements on a Jetson, a body / clothing re-ID model, a fire detector, running the ROS 2 node on ROS.
 
 ## Documentation
 
@@ -106,6 +90,4 @@ make check
 
 Recognar is licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE).
 
-Model weights and datasets are not part of this repository and keep their own licences,
-some of them non-commercial (e.g. InsightFace weights, Market-1501, LFW). The module docs
-list the licence of every model and dataset referenced.
+Model weights and datasets are not part of this repository and keep their own licences, some of them non-commercial (e.g. InsightFace weights, Market-1501, LFW). The module docs list the licence of every model and dataset referenced.

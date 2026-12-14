@@ -1,11 +1,6 @@
 # Privacy
 
-Recognar recognises people by their face and clothing. Face and body embeddings are
-**biometric data**: in the EU (GDPR art. 9) and many other jurisdictions processing them
-to identify people needs a legal basis, usually explicit consent, and a data protection
-impact assessment. This document describes what Recognar stores and the controls it
-gives you. It is not legal advice: the operator of the robot is responsible for
-compliance.
+Recognar recognises people by their face and clothing. Face and body embeddings are **biometric data**: in the EU (GDPR art. 9) and many other jurisdictions processing them to identify people needs a legal basis, usually explicit consent, and a data protection impact assessment. This document describes what Recognar stores and the controls it gives you. It is not legal advice: the operator of the robot is responsible for compliance.
 
 ## What is stored
 
@@ -15,14 +10,9 @@ compliance.
 | Landmark map | `spatial.map_path` (SQLite) | Static / semi-static objects: class, world position, state. No people. |
 | Events | your outputs (JSONL, MQTT, WebSocket, ROS 2) | gid, class, label, box, time, position. No embeddings. |
 
-**Never stored:** images, crops, video. The gallery refuses `store_images: true`. An
-embedding cannot be turned back into a photo, but it *is* a biometric template: anyone
-with the gallery and the same model can check whether a given photo shows a stored person.
+**Never stored:** images, crops, video. The gallery refuses `store_images: true`. An embedding cannot be turned back into a photo, but it *is* a biometric template: anyone with the gallery and the same model can check whether a given photo shows a stored person.
 
-**Never sent off the device:** Recognar makes no network connection except to the outputs
-you configure, and they carry events, not embeddings. Models are loaded from local files
-only; nothing is downloaded at run time (a missing model file is an error). Weights are
-fetched only when you run `recognar weights download` (see README, "Models and data").
+**Never sent off the device:** Recognar makes no network connection except to the outputs you configure, and they carry events, not embeddings. Models are loaded from local files only; nothing is downloaded at run time (a missing model file is an error). Weights are fetched only when you run `recognar weights download` (see README, "Models and data").
 
 ## Controls
 
@@ -48,7 +38,4 @@ fetched only when you run `recognar weights download` (see README, "Models and d
 
 ## Datasets and models
 
-Public face datasets used for evaluation (LFW) contain biometric data of real people. They
-are downloaded only on explicit request, kept under `data/` (ignored by git), used locally,
-and never redistributed. Check each model's and dataset's licence before commercial use
-(see `docs/modules/person.md`, `docs/modules/pet.md` and `eval/datasets/download.py`).
+Public face datasets used for evaluation (LFW) contain biometric data of real people. They are downloaded only on explicit request, kept under `data/` (ignored by git), used locally, and never redistributed. Check each model's and dataset's licence before commercial use (see `docs/modules/person.md`, `docs/modules/pet.md` and `eval/datasets/download.py`).

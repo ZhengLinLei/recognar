@@ -10,6 +10,11 @@ him among other dogs (and where, when it has a pose).
 
        python -m examples.pet_finder --source 0 --label Jack
 
+   Or both at once: ``--photo`` shows his photo in a corner of the window and enrols him
+   from the given photos if he is not enrolled yet:
+
+       python -m examples.pet_finder --source 0 --label Jack --photo photos/jack_*.jpg
+
 Demo on DogFaceNet (needs data/dogfacenet and the DINOv2 weights, see docs/modules/pet.md):
 one dog is enrolled from 4 photos; then its other photos and 40 other dogs are shown.
 
@@ -29,6 +34,7 @@ import cv2
 import numpy as np
 
 from examples.sim import FrameList, PhotoVisitDetector, Visit, visit_frames
+from examples.viewer import Viewer, add_window_args, attach, open_frames, viewers_enabled
 from recognar.api import Recognar
 from recognar.core.config import RecognarConfig, load_config
 from recognar.core.types import EventType, IdentityEvent
@@ -47,12 +53,15 @@ class Finder:
     label: str
     verbose: bool = True
     sightings: list[IdentityEvent] = field(default_factory=list)
+    viewer: Viewer | None = None
 
     def __call__(self, event: IdentityEvent) -> None:
         obs = event.observation
         if obs.label != self.label:
             return
         self.sightings.append(event)
+        if self.viewer is not None:
+            self.viewer.announce(f"{self.label} found!")
         if self.verbose:
             where = (
                 f"at {np.round(obs.world_position, 1).tolist()} m"
@@ -62,11 +71,30 @@ class Finder:
             print(f"t={event.timestamp:.1f}: {self.label} found {where}")
 
 
-def run(config: RecognarConfig, source: str, label: str) -> Finder:
-    finder = Finder(label)
-    with Recognar(config) as app:
+def run(
+    config: RecognarConfig,
+    source: str,
+    label: str,
+    viewer: Viewer | None = None,
+    photos: Sequence[Path] = (),
+    cls: str = "dog",
+) -> Finder:
+    """Look for ``label`` in ``source``. ``photos``: shown in the window and, if nobody
+    called ``label`` is enrolled yet, used to enrol them first."""
+    finder = Finder(label, viewer=viewer)
+    embedders = build_embedders(config)
+    gallery = SqliteGallery(config.gallery)
+    if photos:
+        if not any(r.enrolled and r.label == label for r in gallery.list()):
+            res = enroll_photos(config, gallery, embedders, label, cls, photos)
+            print(f"enrolled {label} ({res.gid}) from {len(photos)} photos")
+        if viewer is not None:
+            viewer.set_reference(_img(photos[0]), label)
+    resolver = build_resolver(config, embedders=embedders, gallery=gallery)
+    with Recognar(config, resolver=resolver) as app:
         app.on(EventType.ENROLLED_MATCH, finder)
-        app.run(int(source) if source.isdigit() else source)
+        frames_in, on_events = attach(viewer, app, open_frames(config, source))
+        app.run(frames_in, on_events=on_events)
     return finder
 
 
@@ -113,6 +141,7 @@ def demo(
     jack_index: int = 0,
     head: Path | None = None,
     verbose: bool = True,
+    viewer: Viewer | None = None,
 ) -> DemoResult:
     """Enrol the ``jack_index``-th held-out dog with >= 10 photos as Jack, then show the
     camera his other photos and ``others`` other held-out dogs."""
@@ -142,7 +171,12 @@ def demo(
     resolver = build_resolver(cfg, embedders=embedders, gallery=gallery)
     with Recognar(cfg, detector=det, resolver=resolver, use_config_outputs=False) as app:
         app.on(EventType.ENROLLED_MATCH, finder)
-        app.run(FrameList(iter(frames)))
+        if viewer is not None:
+            viewer.log(f"enrolled dog {jack.name} as 'Jack' (4 photos)", (60, 200, 60))
+            viewer.set_reference(_img(photos[0]), "Jack")
+            finder.viewer = viewer
+        source, on_events = attach(viewer, app, FrameList(iter(frames)))
+        app.run(source, on_events=on_events)
 
     found = {
         which[e.observation.timestamp] for e in finder.sightings if e.observation.timestamp in which
@@ -160,12 +194,25 @@ def demo_many(
     others: int = 60,
     head: Path | None = None,
     verbose: bool = False,
+    viewer: Viewer | None = None,
 ) -> DemoResult:
     """:func:`demo` with ``jacks`` different dogs playing Jack; results are summed."""
     total = DemoResult(0, 0, 0, 0)
     for i in range(jacks):
+        if viewer is not None:
+            if viewer.quit:
+                break
+            viewer.note = f"Jack {i + 1}/{jacks}"
         with tempfile.TemporaryDirectory() as tmp:
-            r = demo(Path(tmp), dogs_root, others=others, jack_index=i, head=head, verbose=verbose)
+            r = demo(
+                Path(tmp),
+                dogs_root,
+                others=others,
+                jack_index=i,
+                head=head,
+                verbose=verbose,
+                viewer=viewer,
+            )
         total = DemoResult(
             total.jack_visits + r.jack_visits,
             total.jack_found + r.jack_found,
@@ -194,7 +241,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--head", action="store_true", help="demo with the DogFaceNet projection head")
     p.add_argument("--jacks", type=int, default=1, help="repeat the demo with N different dogs")
     p.add_argument("--others", type=int, default=40)
+    p.add_argument(
+        "--photo", nargs="+", type=Path, default=[], help="photos of the pet (shown; enrols)"
+    )
+    p.add_argument("--class", dest="cls", default="dog", help="detector class of the pet")
+    add_window_args(p)
     args = p.parse_args(argv)
+    viewer = (
+        Viewer("pet finder", paused=args.paused, delay_ms=150 if args.demo else 1)
+        if viewers_enabled(args)
+        else None
+    )
     if args.demo:
         r = demo_many(
             Path(args.dogs),
@@ -202,15 +259,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             others=args.others,
             head=HEAD if args.head else None,
             verbose=args.jacks == 1,
+            viewer=viewer,
         )
         print(
             f"Jack found {r.jack_found}/{r.jack_visits}, "
             f"other dogs taken for Jack {r.others_called_jack}/{r.other_visits}"
         )
-        return 0
-    if not args.source:
+    elif not args.source:
         p.error("--source is required (or --demo)")
-    run(load_config(args.config), args.source, args.label)
+    else:
+        run(load_config(args.config), args.source, args.label, viewer, args.photo, args.cls)
+    if viewer is not None:
+        viewer.close()
     return 0
 
 

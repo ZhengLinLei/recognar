@@ -32,3 +32,5 @@ tests/fixtures/*.mp4
 
 # Agent worktrees
 .claude/worktrees/
+
+.vscode
