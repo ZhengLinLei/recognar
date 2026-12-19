@@ -14,6 +14,10 @@ Recognar sits between the detector and your robot software and gives every physi
 
 Your software receives events such as `new_identity`, `reappeared`, `enrolled_match` or `unknown_present` and decides how to react.
 
+[![Recognar in 72 seconds (click to play)](docs/promo/poster.jpg)](docs/promo/recognar_promo.mp4)
+
+▶ **[Watch the 72-second overview](docs/promo/recognar_promo.mp4)** The video is rendered from [`docs/promo/`](docs/promo/README.md).
+
 ## Quick start
 
 ```bash
